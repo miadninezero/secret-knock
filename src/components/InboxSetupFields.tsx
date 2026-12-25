@@ -29,7 +29,7 @@ export function InboxSetupFields({
           disabled={disabled}
           value={draft.displayName}
           onChange={(e) => onChange({ displayName: e.target.value })}
-          placeholder="e.g. Miad"
+          placeholder="Your name"
           className="h-12 px-4 border border-[#0A0A0A] bg-[#FFFFFF] text-[#0A0A0A] text-base placeholder:text-[#0A0A0A]/40"
         />
       </label>

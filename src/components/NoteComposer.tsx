@@ -310,7 +310,10 @@ export function NoteComposer({
     ? 'Sent & live.'
     : editing
       ? 'Tweak your sent note.'
-      : `Write a note for ${recipientName}.`;
+      : recipientName
+        ? `Write a note for ${recipientName}.`
+        : 'Write a note.';
+  const showNameSkeleton = !targetLoaded && !celebration && !editing && !recipientName;
   const subheading = editing
     ? 'Change the message or answers. It opens the same way.'
     : 'Write it, roll an avatar, and send. It’s readable the moment you’re done.';
@@ -352,8 +355,19 @@ export function NoteComposer({
                 </>
               )}
             </div>
-            <h1 className="text-3xl md:text-5xl font-semibold tracking-tight text-[#0A0A0A] balance">
-              {heading}
+            <h1
+              className="text-3xl md:text-5xl font-semibold tracking-tight text-[#0A0A0A] balance"
+              aria-label={showNameSkeleton ? 'Write a note' : undefined}
+            >
+              {showNameSkeleton ? (
+                <span aria-hidden="true">
+                  Write a note for{' '}
+                  <span className="inline-block h-[0.82em] w-24 md:w-32 align-baseline bg-[#0A0A0A]/15 animate-pulse" />
+                  .
+                </span>
+              ) : (
+                heading
+              )}
             </h1>
             <p className="mt-3 text-sm md:text-base text-[#0A0A0A]/70 max-w-2xl">{subheading}</p>
           </div>
@@ -371,7 +385,7 @@ export function NoteComposer({
         {!targetLoaded ? (
           <div className="pt-10 flex items-center gap-3 text-sm text-[#0A0A0A]/70">
             <span className="inline-block w-3 h-3 bg-[#0A0A0A] animate-pulse" aria-hidden="true" />
-            Loading this invite link…
+            Loading this page…
           </div>
         ) : disabledReason ? (
           <div className="pt-8 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">

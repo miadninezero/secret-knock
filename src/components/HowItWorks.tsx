@@ -25,11 +25,7 @@ const STEPS = [
   },
 ] as const;
 
-interface HowItWorksProps {
-  recipientName: string;
-}
-
-export function HowItWorks({ recipientName }: HowItWorksProps) {
+export function HowItWorks() {
   return (
     <section
       id="how"
@@ -50,7 +46,7 @@ export function HowItWorks({ recipientName }: HowItWorksProps) {
             </h2>
           </div>
           <p className="text-sm md:text-base text-[#0A0A0A]/70 max-w-md">
-            You write it now. It lands in {recipientName}’s inbox the moment you send it. That’s the
+            You write it now. It lands in the reader’s inbox the moment you send it. That’s the
             whole thing.
           </p>
         </div>

@@ -20,7 +20,7 @@ import {
   type InboxConfig,
   type InboxSettingsInput,
 } from './lib/inboxes';
-import { DEFAULT_RECIPIENT_NAME, sanitizeRecipientName, type CapsuleNote } from './lib/notes';
+import { MAX_RECIPIENT_NAME, type CapsuleNote } from './lib/notes';
 import type { PromptAnswer } from './lib/prompts';
 import { DEFAULT_THEME_ID, type ThemeId } from './lib/themes';
 import { AvatarMarquee } from './components/AvatarMarquee';
@@ -42,7 +42,13 @@ function readInitialForParam(): string | null {
   try {
     const params = new URLSearchParams(window.location.search);
     const name = params.get('for');
-    return name ? sanitizeRecipientName(name) : null;
+    if (!name) return null;
+    // Never fall back to a placeholder person's name: an empty result means "not known yet".
+    const cleaned = name
+      .replace(/[^a-zA-Z0-9\s\-'.]/g, '')
+      .trim()
+      .slice(0, MAX_RECIPIENT_NAME);
+    return cleaned || null;
   } catch {
     return null;
   }
@@ -71,21 +77,29 @@ function PixelLogo({ className = '' }: { className?: string }) {
 
 /** Live subscription to a public inbox document (theme, name, questions). */
 function usePublicInbox(id: string | null): { inbox: InboxConfig | null; loaded: boolean } {
-  const [state, setState] = useState<{ inbox: InboxConfig | null; loaded: boolean }>({
+  const [state, setState] = useState<{
+    id: string | null;
+    inbox: InboxConfig | null;
+    loaded: boolean;
+  }>({
+    id,
     inbox: null,
     loaded: id === null,
   });
 
   useEffect(() => {
     if (!id) {
-      setState({ inbox: null, loaded: true });
+      setState({ id, inbox: null, loaded: true });
       return;
     }
-    setState({ inbox: null, loaded: false });
-    return subscribePublicInbox(id, (inbox) => setState({ inbox, loaded: true }));
+    setState({ id, inbox: null, loaded: false });
+    return subscribePublicInbox(id, (inbox) => setState({ id, inbox, loaded: true }));
   }, [id]);
 
-  return state;
+  // The id can change (default inbox resolved, or the reader signs in) one render before the
+  // effect above runs. Treat that render as loading so stale state never flashes.
+  if (state.id !== id) return { inbox: null, loaded: id === null };
+  return { inbox: state.inbox, loaded: state.loaded };
 }
 
 export function App() {
@@ -100,6 +114,7 @@ export function App() {
 
   const [urlBoxId] = useState<string | null>(() => readInitialBoxParam());
   const [defaultInboxId, setDefaultInboxId] = useState<string | null>(null);
+  const [defaultInboxIdLoaded, setDefaultInboxIdLoaded] = useState<boolean>(false);
   const [myInbox, setMyInbox] = useState<InboxConfig | null>(null);
   const [myInboxLoaded, setMyInboxLoaded] = useState<boolean>(false);
   const [themeId, setThemeId] = useState<ThemeId>(DEFAULT_THEME_ID);
@@ -195,19 +210,27 @@ export function App() {
     };
   }, []);
 
-  // Resolve the inbox that answers the bare site URL (no ?box= param)
+  // Resolve the inbox that answers the bare site URL (no ?box= param). This is a public
+  // read, so start it immediately instead of waiting for auth restoration — the first
+  // paint should never show a placeholder person's name.
   useEffect(() => {
-    if (!authReady) return;
+    if (urlBoxId) {
+      setDefaultInboxIdLoaded(true);
+      return;
+    }
     let cancelled = false;
     getDefaultInboxId()
       .then((id) => {
         if (!cancelled) setDefaultInboxId(id);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setDefaultInboxIdLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, [authReady, refreshToken]);
+  }, [urlBoxId, refreshToken]);
 
   const urlInbox = usePublicInbox(urlBoxId);
   const bareInbox = usePublicInbox(urlBoxId || user ? null : defaultInboxId);
@@ -217,13 +240,18 @@ export function App() {
     : user
       ? myInbox
       : bareInbox.inbox;
-  const targetLoaded = urlBoxId ? urlInbox.loaded : user ? myInboxLoaded : bareInbox.loaded;
+  const targetLoaded = urlBoxId
+    ? urlInbox.loaded
+    : user
+      ? myInboxLoaded
+      : defaultInboxIdLoaded && bareInbox.loaded;
 
-  const effectiveRecipientName =
-    targetInbox?.displayName || readInitialForParam() || DEFAULT_RECIPIENT_NAME;
+  const effectiveRecipientName = targetInbox?.displayName || readInitialForParam() || '';
 
   useEffect(() => {
-    document.title = `Write a note for ${effectiveRecipientName} · Secret Knock`;
+    document.title = effectiveRecipientName
+      ? `Write a note for ${effectiveRecipientName} · Secret Knock`
+      : 'Secret Knock — write a note';
   }, [effectiveRecipientName]);
 
   // Theme follows the inbox a writer is looking at
@@ -395,7 +423,7 @@ export function App() {
         />
 
         {/* Three-step orientation strip */}
-        <HowItWorks recipientName={effectiveRecipientName} />
+        <HowItWorks />
 
         {/* Avatar showcase */}
         <AvatarMarquee />

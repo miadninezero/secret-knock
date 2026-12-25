@@ -14,7 +14,7 @@
         },
         "displayName": {
           "type": "string",
-          "description": "Name shown to writers (e.g., 'What is your relationship with Miad?').",
+          "description": "Name shown to writers (the reader's name).",
           "minLength": 1,
           "maxLength": 30
         },

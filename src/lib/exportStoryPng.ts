@@ -428,7 +428,7 @@ export function renderStoryCanvas(options: StoryImageOptions): HTMLCanvasElement
   if (!ctx) return canvas;
 
   const accent = ACCENT_BY_ID[options.note.accentColor] ?? ACCENT_BY_ID.pink;
-  const recipient = options.recipientName.trim() || 'Miad';
+  const recipient = options.recipientName.trim() || 'You';
   const dateLabel = storyDate(options.note).toUpperCase();
   const body = options.body.trim();
 

@@ -263,7 +263,7 @@ export function Dashboard({
     [notes]
   );
 
-  const displayOwnerName = myInbox?.displayName || 'Miad';
+  const displayOwnerName = myInbox?.displayName || 'You';
   const inviteUrl = uid
     ? `${window.location.origin}${window.location.pathname}?box=${uid}&for=${encodeURIComponent(
         displayOwnerName
