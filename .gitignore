@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Builds
+dist/
+
+# Local tooling / logs
+.firebase/
+*-debug.log
+*.log
+.env
+.env.*
+.DS_Store
+
+# This repo uses bun.lock; npm installs locally run by CI don't need a second lockfile
+package-lock.json

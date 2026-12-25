@@ -35,6 +35,9 @@ fields (`relationship: "friend"`, `slapCount: 0`, `slapIntensity: 3`, `iqEstimat
 - **Notes inbox** — a clean grid of received notes (avatar, Anonymous, date, ready/sealed chip).
   Open any note to read the message and any answers. Notes from older timed builds stay sealed
   until their stored timer runs out.
+- **Story export** — open any note and tap **Export story image** to download a 1080×1920 PNG
+  (avatar, recipient, message and answers) laid out for Instagram Stories. On phones that support
+  file sharing, a **Share…** button opens the native share sheet.
 - **Guest key or Google** — the same identity model as before: Google sign-in, or a generated
   guest key (`XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`) that restores the inbox on any device.
 
@@ -118,6 +121,7 @@ src/
     firebase.ts               Firebase init (+ optional demo env endpoints)
     notes.ts / inboxes.ts     Firestore reads/writes, validation, instant-only note creation
     prompts.ts                prompt/answer types, bounds and serialisation
+    exportStoryPng.ts         canvas renderer for 1080×1920 Instagram story images
     keyIdentity.ts            guest key derivation, Google auth helpers
     pixelAvatar.ts            48 avatar presets in 6 categories
     sealTime.ts / useNow.ts / themes.ts / sha256.ts

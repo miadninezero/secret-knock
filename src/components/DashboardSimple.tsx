@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type User } from 'firebase/auth';
-import { Check, Copy, Lock, LockOpen, RefreshCw, X } from 'lucide-react';
+import { Check, Copy, Download, Lock, LockOpen, RefreshCw, Share2, X } from 'lucide-react';
 import { isPermissionDenied } from '../lib/firebase';
 import {
   claimDefaultInbox,
@@ -12,6 +12,7 @@ import {
   type InboxSettingsInput,
 } from '../lib/inboxes';
 import { getSecretByNoteId, listCapsulesForInbox, type CapsuleNote } from '../lib/notes';
+import { buildStoryImage, downloadStoryImage } from '../lib/exportStoryPng';
 import type { PromptAnswer } from '../lib/prompts';
 import { DEFAULT_UNLOCK_MS, formatDateOnly, formatLocalDateTime, formatRemaining } from '../lib/sealTime';
 import type { ThemeId } from '../lib/themes';
@@ -88,6 +89,15 @@ export function Dashboard({
   const [bodyError, setBodyError] = useState<string | null>(null);
   const [bodyNeedsRetry, setBodyNeedsRetry] = useState<boolean>(false);
   const [bodyAttempt, setBodyAttempt] = useState<number>(0);
+
+  // Story export (1080×1920 PNG for Instagram Stories)
+  const [storyBlob, setStoryBlob] = useState<Blob | null>(null);
+  const [storyFileName, setStoryFileName] = useState<string>('');
+  const [storyPreparing, setStoryPreparing] = useState<boolean>(false);
+  const [storyBusy, setStoryBusy] = useState<'download' | 'share' | null>(null);
+  const [storyDone, setStoryDone] = useState<boolean>(false);
+  const [storyError, setStoryError] = useState<string | null>(null);
+  const [canShareStory, setCanShareStory] = useState<boolean>(false);
 
   // Load the signed-in reader's own inbox config
   useEffect(() => {
@@ -332,6 +342,103 @@ export function Dashboard({
     // not re-run (and cancel) the request that just started.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedNote, selectedReadable, bodyAttempt]);
+
+  // Reset the story export whenever a different note is opened, and check native file sharing.
+  useEffect(() => {
+    setStoryBlob(null);
+    setStoryFileName('');
+    setStoryPreparing(false);
+    setStoryBusy(null);
+    setStoryDone(false);
+    setStoryError(null);
+    if (!selectedNote) {
+      setCanShareStory(false);
+      return;
+    }
+    try {
+      const probe = new File(['x'], 'story.png', { type: 'image/png' });
+      setCanShareStory(
+        typeof navigator.canShare === 'function' && navigator.canShare({ files: [probe] })
+      );
+    } catch {
+      setCanShareStory(false);
+    }
+  }, [selectedNote]);
+
+  // Pre-render the story image as soon as the message body is available, so the download /
+  // share buttons act immediately on a tap (native sharing needs a live user gesture).
+  useEffect(() => {
+    if (
+      !selectedNote ||
+      !selectedReadable ||
+      revealedBody === null ||
+      loadingBody ||
+      bodyError
+    ) {
+      return;
+    }
+    let cancelled = false;
+    setStoryPreparing(true);
+    setStoryError(null);
+    buildStoryImage({
+      note: selectedNote,
+      body: revealedBody,
+      answers: revealedAnswers,
+      recipientName: displayOwnerName,
+    })
+      .then(({ blob, filename }) => {
+        if (cancelled) return;
+        setStoryBlob(blob);
+        setStoryFileName(filename);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setStoryError(err instanceof Error ? err.message : 'Could not prepare the story image.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setStoryPreparing(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedNote, selectedReadable, revealedBody, revealedAnswers, loadingBody, bodyError, displayOwnerName]);
+
+  const handleDownloadStory = () => {
+    if (!storyBlob || !storyFileName) return;
+    setStoryBusy('download');
+    try {
+      downloadStoryImage(storyBlob, storyFileName);
+      setStoryDone(true);
+      window.setTimeout(() => setStoryDone(false), 2600);
+    } catch {
+      setStoryError('Could not save the story image. Please try again.');
+    } finally {
+      setStoryBusy(null);
+    }
+  };
+
+  const handleShareStory = async () => {
+    if (!storyBlob || !storyFileName || !selectedNote) return;
+    try {
+      const file = new File([storyBlob], storyFileName, { type: 'image/png' });
+      if (typeof navigator.canShare !== 'function' || !navigator.canShare({ files: [file] })) {
+        setCanShareStory(false);
+        return;
+      }
+      setStoryBusy('share');
+      await navigator.share({
+        files: [file],
+        title: `A note for ${displayOwnerName}`,
+      });
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setStoryError('Could not open the share sheet. Try downloading the image instead.');
+      }
+    } finally {
+      setStoryBusy(null);
+    }
+  };
 
   // Escape closes the note dialog.
   useEffect(() => {
@@ -697,6 +804,53 @@ export function Dashboard({
                   <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Reload message</span>
                 </button>
+              )}
+
+              {selectedReadable && revealedBody !== null && !loadingBody && !bodyError && (
+                <div className="mt-5 border-t border-[#0A0A0A]/15 pt-4 flex flex-col gap-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDownloadStory}
+                      disabled={!storyBlob || storyPreparing || storyBusy !== null}
+                      className="btn-primary btn-sm justify-center"
+                    >
+                      {storyDone ? (
+                        <Check className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <Download className="w-4 h-4" aria-hidden="true" />
+                      )}
+                      <span>
+                        {storyPreparing
+                          ? 'Preparing…'
+                          : storyBusy === 'download'
+                            ? 'Saving…'
+                            : storyDone
+                              ? 'Story image saved'
+                              : 'Export story image'}
+                      </span>
+                    </button>
+                    {canShareStory && (
+                      <button
+                        type="button"
+                        onClick={() => void handleShareStory()}
+                        disabled={!storyBlob || storyPreparing || storyBusy !== null}
+                        className="btn-secondary btn-sm justify-center"
+                      >
+                        <Share2 className="w-4 h-4" aria-hidden="true" />
+                        <span>{storyBusy === 'share' ? 'Opening…' : 'Share…'}</span>
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[#0A0A0A]/55">
+                    {storyPreparing
+                      ? 'Building a 1080×1920 story image…'
+                      : '1080×1920 PNG · ready for Instagram Stories.'}
+                  </p>
+                  {storyError && (
+                    <p className="text-[11px] font-semibold text-[#C82828]">{storyError}</p>
+                  )}
+                </div>
               )}
             </div>
           </div>
