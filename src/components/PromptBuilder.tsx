@@ -298,7 +298,7 @@ export function PromptBuilder({ prompts, saving, onSave }: PromptBuilderProps) {
               }}
               placeholder={
                 kind === 'poll'
-                  ? 'e.g. Which plan wins for New Year’s Eve?'
+                  ? 'e.g. What should we do first?'
                   : 'e.g. What’s one thing I should do in 2027?'
               }
               className="field h-11 px-3 text-base"

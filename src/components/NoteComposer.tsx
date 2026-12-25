@@ -112,7 +112,7 @@ export function NoteComposer({
   const [fieldError, setFieldError] = useState<'body' | null>(null);
   const [celebration, setCelebration] = useState<SentReceiptData | null>(null);
 
-  // Every note in this build is instant. While editing an older sealed note, the note's own
+  // Every note in this build is instant. While editing an older timed note, the note's own
   // stored timer still decides whether it is open already.
   const formLocked = editing ? Date.now() >= editing.note.unlockAtMs : false;
 
@@ -331,12 +331,12 @@ export function NoteComposer({
             <div className="mb-3 flex flex-wrap items-center gap-2">
               {editing ? (
                 <span className="inline-flex items-center px-2.5 py-1 border border-[#0A0A0A] bg-[#0A0A0A] text-[var(--sodium)] text-[11px] font-bold uppercase tracking-[0.14em]">
-                  Editing sealed note
+                  Editing note
                 </span>
               ) : (
                 <>
                   <span className="inline-flex items-center px-2.5 py-1 border border-[#0A0A0A] bg-[var(--sodium)] text-[11px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]">
-                    Happy New Year 2027
+                    Anonymous note
                   </span>
                   <span className="inline-flex items-center px-2.5 py-1 border border-[#0A0A0A]/25 bg-[#FFFFFF]/70 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0A0A0A]/65">
                     No sign-in required
@@ -418,7 +418,6 @@ export function NoteComposer({
               recipientName={recipientName}
               receipt={celebration}
               onWriteAnother={handleReset}
-              instant
             />
           </div>
         ) : (
@@ -464,7 +463,7 @@ export function NoteComposer({
                   if (fieldError) setFieldError(null);
                 }}
                 aria-invalid={fieldError === 'body'}
-                placeholder={`Happy New Year, ${recipientName}! I still remember the time…`}
+                placeholder={`Hey ${recipientName}, I still remember the time…`}
                 className="field message-field p-4 resize-y min-h-[190px]"
               />
               {fieldError === 'body' && (
@@ -701,7 +700,7 @@ export function NoteComposer({
               </button>
               <span className="sm:ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A0A0A]/65">
                 <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-                Opens instantly — no countdown
+                Opens instantly
               </span>
             </div>
           </form>

@@ -1,6 +1,6 @@
 {
-  "name": "Sealed Notes — Simple",
-  "description": "Sealed Notes (simple build): write a message, roll a random pixel avatar from a category, answer optional reader questions, and send. Every note opens instantly — no countdown, no timer options.",
+  "name": "Secret Knock — Simple",
+  "description": "Secret Knock: write a message, roll a random pixel avatar from a category, answer optional reader questions, and send. Every note opens instantly.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

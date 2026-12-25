@@ -233,8 +233,8 @@ export function ReaderAccess({
                   </button>
                 </div>
                 <p className="text-xs text-[#0A0A0A]/65 leading-relaxed -mt-2">
-                  Every note opens the moment it is sent — there’s no countdown. Add polls or
-                  questions to your link afterwards in <strong>Link settings</strong>.
+                  Every note opens the moment it is sent. Add polls or questions to your link
+                  afterwards in <strong>Link settings</strong>.
                 </p>
               </form>
 

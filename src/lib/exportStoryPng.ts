@@ -150,7 +150,7 @@ function storyDate(note: CapsuleNote): string {
 export function storyFilename(options: StoryImageOptions): string {
   const who = options.note.isAnonymous ? 'anonymous' : sanitizeFilenamePart(options.note.displayName);
   const date = sanitizeFilenamePart(storyDate(options.note));
-  return `sealed-notes-story-${who}-${date}.png`;
+  return `secret-knock-story-${who}-${date}.png`;
 }
 
 function drawBackground(ctx: CanvasRenderingContext2D): void {
@@ -442,7 +442,7 @@ export function renderStoryCanvas(options: StoryImageOptions): HTMLCanvasElement
   ctx.fillStyle = accent.fg;
   ctx.font = `700 25px ${FONT_STACK}`;
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(options.note.isAnonymous ? 'ANONYMOUS NOTE' : 'SEALED NOTE', INNER_X, CARD_Y + 54);
+  ctx.fillText(options.note.isAnonymous ? 'ANONYMOUS NOTE' : 'A NOTE', INNER_X, CARD_Y + 54);
   ctx.font = `600 25px ${FONT_STACK}`;
   ctx.textAlign = 'right';
   ctx.fillText(dateLabel, CARD_X + CARD_W - PAD, CARD_Y + 54);
@@ -522,10 +522,10 @@ export function renderStoryCanvas(options: StoryImageOptions): HTMLCanvasElement
   ctx.fillRect(CARD_X, footerY, CARD_W, FOOTER_H);
   ctx.fillStyle = '#F3ACF0';
   ctx.font = `700 24px ${FONT_STACK}`;
-  ctx.fillText('SEALED NOTES', INNER_X, footerY + 48);
+  ctx.fillText('SECRET KNOCK', INNER_X, footerY + 48);
   ctx.font = `600 23px ${FONT_STACK}`;
   ctx.textAlign = 'right';
-  ctx.fillText('HAPPY NEW YEAR 2027', CARD_X + CARD_W - PAD, footerY + 48);
+  ctx.fillText('secret-knock.web.app', CARD_X + CARD_W - PAD, footerY + 48);
   ctx.textAlign = 'left';
 
   // Card border on top of everything

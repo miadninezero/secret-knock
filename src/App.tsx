@@ -223,7 +223,7 @@ export function App() {
     targetInbox?.displayName || readInitialForParam() || DEFAULT_RECIPIENT_NAME;
 
   useEffect(() => {
-    document.title = `Write a Happy New Year note for ${effectiveRecipientName}`;
+    document.title = `Write a note for ${effectiveRecipientName} · Secret Knock`;
   }, [effectiveRecipientName]);
 
   // Theme follows the inbox a writer is looking at
@@ -333,7 +333,7 @@ export function App() {
             className="group inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 text-xl font-bold tracking-tight text-[#0A0A0A]"
           >
             <PixelLogo className="w-7 h-auto transition-transform duration-200 group-hover:rotate-[-8deg] group-hover:scale-110" />
-            <span>Sealed Notes</span>
+            <span>Secret Knock</span>
           </a>
 
           <nav
@@ -426,7 +426,7 @@ export function App() {
       >
         <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-5 text-xs font-medium text-[var(--sodium)]/75">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-bold text-[var(--sodium)]">Sealed Notes</span>
+            <span className="font-bold text-[var(--sodium)]">Secret Knock</span>
             <span className="opacity-40" aria-hidden="true">
               ·
             </span>

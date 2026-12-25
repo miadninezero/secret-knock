@@ -200,8 +200,6 @@ export function Dashboard({
   }, [authReady, uid, myInbox, refreshToken, notesRefresh]);
 
   const noteIsOpen = (note: CapsuleNote): boolean => now >= note.unlockAtMs;
-  const openCount = useMemo(() => notes.filter((note) => now >= note.unlockAtMs).length, [notes, now]);
-  const sealedCount = notes.length - openCount;
 
   const sortedNotes = useMemo(
     () =>
@@ -467,7 +465,7 @@ export function Dashboard({
     setBodyAttempt((n) => n + 1);
   };
 
-  const inboxStatus = 'instant notes · no countdown';
+  const inboxStatus = 'instant notes';
 
   return (
     <section
@@ -508,8 +506,8 @@ export function Dashboard({
             <p className="text-xs text-[#0A0A0A]/70 mt-6 max-w-3xl leading-relaxed">
               Two ways in: <strong>Google</strong> (your inbox follows that account) or{' '}
               <strong>guest</strong> (a key is generated and cached in this browser; paste it on
-              another browser or phone to get everything back). Either way, notes open instantly —
-              no countdown — and the database enforces every read.
+              another browser or phone to get everything back). Either way, notes open instantly
+              and the database enforces every read.
             </p>
           </>
         )}
@@ -578,33 +576,14 @@ export function Dashboard({
               />
             </div>
 
-            {/* Summary strip */}
-            <div className="mt-6 grid grid-cols-3 border border-[#0A0A0A] bg-[#FFFFFF]">
-              <div className="py-5 px-4 md:px-6 border-r border-[#0A0A0A]">
-                <div className="text-xs font-medium text-[#0A0A0A]/70">Notes</div>
-                <div className="text-3xl md:text-4xl font-semibold tracking-tight mt-2 tnum">
-                  {notes.length}
-                </div>
-              </div>
-              <div className="py-5 px-4 md:px-6 border-r border-[#0A0A0A]">
-                <div className="text-xs font-medium text-[#0A0A0A]/70">Open</div>
-                <div className="text-3xl md:text-4xl font-semibold tracking-tight mt-2 tnum">
-                  {openCount}
-                </div>
-              </div>
-              <div className="py-5 px-4 md:px-6">
-                <div className="text-xs font-medium text-[#0A0A0A]/70">Sealed</div>
-                <div className="text-3xl md:text-4xl font-semibold tracking-tight mt-2 tnum">
-                  {sealedCount}
-                </div>
-              </div>
-            </div>
-
             {/* Notes */}
             <div className="mt-8">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <h3 className="text-xl md:text-2xl font-semibold tracking-tight text-[#0A0A0A]">
                   Notes people wrote
+                  <span className="ml-2 align-middle inline-flex items-center justify-center min-w-7 h-7 px-2 border border-[#0A0A0A] bg-[#FFFFFF] text-sm font-bold tnum">
+                    {notes.length}
+                  </span>
                 </h3>
                 <button
                   type="button"
@@ -678,7 +657,7 @@ export function Dashboard({
                             ) : (
                               <Lock className="w-3 h-3" aria-hidden="true" />
                             )}
-                            {isOpen ? 'Ready to read' : `Sealed · ${formatDateOnly(note.unlockAtMs)}`}
+                            {isOpen ? 'Ready to read' : `Opens · ${formatDateOnly(note.unlockAtMs)}`}
                           </span>
                           <span className="mt-2 block text-xs text-[#0A0A0A]/60">
                             {isOpen
@@ -746,18 +725,17 @@ export function Dashboard({
                 <div className="border border-[#0A0A0A] bg-[#0A0A0A] text-[var(--sodium)] p-6">
                   <div className="flex items-center gap-2 text-sm font-semibold mb-2">
                     <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Sealed until {formatLocalDateTime(selectedNote.unlockAtMs)}</span>
+                    <span>Opens {formatLocalDateTime(selectedNote.unlockAtMs)}</span>
                   </div>
                   <p className="text-sm opacity-85 leading-relaxed">
-                    The message stays hidden until this note’s timer reaches zero —{' '}
-                    {formatRemaining(selectedNote.unlockAtMs - now)} left. The unlock check runs on
-                    the server clock, so changing this device’s clock or editing the page changes
-                    nothing.
+                    This note hasn’t opened yet — {formatRemaining(selectedNote.unlockAtMs - now)}{' '}
+                    left. The check runs on the server clock, so changing this device’s clock or
+                    editing the page changes nothing.
                   </p>
                 </div>
               ) : loadingBody && revealedBody === null ? (
                 <div className="border border-[#0A0A0A] p-6 text-sm text-[#0A0A0A]/70">
-                  Opening sealed message...
+                  Opening note...
                 </div>
               ) : bodyError ? (
                 <div className="border border-[#0A0A0A] bg-[#FF5A5A] p-4 text-sm font-medium">

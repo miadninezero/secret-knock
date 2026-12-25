@@ -21,7 +21,7 @@ const STEPS = [
     color: '#FFE17D',
     icon: Zap,
     title: 'Opens instantly',
-    body: 'There is no countdown — your note is readable the moment you send it.',
+    body: 'Your note is readable the moment you send it.',
   },
 ] as const;
 

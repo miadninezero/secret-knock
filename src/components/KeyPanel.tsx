@@ -54,7 +54,7 @@ export function KeyPanel({
   const handleDownload = () => {
     if (!readerKey) return;
     const lines = [
-      'SEALED NOTES — GUEST KEY',
+      'SECRET KNOCK — GUEST KEY',
       'Keep this private. Anyone with this key can open the inbox and its notes.',
       '',
       `Key:   ${formatReaderKey(readerKey)}`,
@@ -67,7 +67,7 @@ export function KeyPanel({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `sealed-notes-key-${recipientName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'inbox'}.txt`;
+    a.download = `secret-knock-key-${recipientName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'inbox'}.txt`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -216,7 +216,7 @@ export function KeyPanel({
 
           {confirmForget && (
             <p className="text-xs font-medium text-[#0A0A0A] bg-[#FFE17D] border border-[#0A0A0A] px-3 py-2">
-              Without the key the inbox can&apos;t be reopened here — and notes still sealed can&apos;t
+              Without the key the inbox can&apos;t be reopened here — and the notes in it can&apos;t
               be recovered by anyone. Make sure you saved it first.
             </p>
           )}

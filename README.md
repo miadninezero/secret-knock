@@ -1,6 +1,6 @@
-# Sealed Notes — Simple build (instant only)
+# Secret Knock — Simple build (instant only)
 
-A clean, small version of the Happy New Year note site. Friends write a message, roll a random
+A clean, small version of the Secret Knock note site. Friends write a message, roll a random
 pixel avatar from a category, answer any questions the reader added, and send. Notes open
 **instantly** — there is no countdown and no timer option anywhere.
 
@@ -32,8 +32,8 @@ fields (`relationship: "friend"`, `slapCount: 0`, `slapIntensity: 3`, `iqEstimat
   `instant` by the client the next time the owner loads their dashboard or saves any setting.
 - **Questions & polls** — up to 5 prompts (polls with 2–6 options, or short-answer questions),
   each Required or Optional. Answers are stored with the note and shown after it opens (instantly).
-- **Notes inbox** — a clean grid of received notes (avatar, Anonymous, date, ready/sealed chip).
-  Open any note to read the message and any answers. Notes from older timed builds stay sealed
+- **Notes inbox** — a clean grid of received notes (avatar, Anonymous, date, ready chip).
+  Open any note to read the message and any answers. Notes from older timed builds stay locked
   until their stored timer runs out.
 - **Story export** — open any note and tap **Export story image** to download a 1080×1920 PNG
   (avatar, recipient, message and answers) laid out for Instagram Stories. On phones that support
@@ -75,14 +75,13 @@ npm run test:rules # Firestore rules tests (needs Java + firebase-tools + emulat
 - This build always writes instant notes (`unlockAt` ≈ one minute ago), which the rules allow only
   when the inbox has `timerMode == "instant"`. The unlock check is still enforced by Firestore on
   every read; editing or replaying a cached snapshot cannot bypass it.
-- Legacy timed notes (from the larger build) keep their frozen `unlockAt` and stay sealed until
-  then.
+- Legacy timed notes (from earlier builds) keep their frozen `unlockAt` and stay hidden until then.
 - Writer answers are validated on the client and bounded by rules (`prompts` ≤ 6000 chars,
   `answers` ≤ 4000 chars).
 
 `tests/firestore.rules.test.mjs` starts the Firestore emulator and asserts 21 cases — including
 unlock timing, freeze, list denial, guest/owner access, writer-picked timers, instant notes,
-sealed answers, and prompt/timerMode validation. All 21 pass with the emulator.
+saved answers, and prompt/timerMode validation. All 21 pass with the emulator.
 
 ## Optional public demo build
 

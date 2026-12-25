@@ -1,4 +1,4 @@
-# Security Specification — Sealed Notes (key-based reader identity)
+# Security Specification — Secret Knock (key-based reader identity)
 
 This document describes what `firestore.rules` enforces and why. Every claim in §2/§3 is covered by
 an executable test in `tests/firestore.rules.test.mjs` (21 tests, run against the real Firestore

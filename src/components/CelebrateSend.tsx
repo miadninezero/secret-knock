@@ -1,8 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Check, PartyPopper, RotateCcw, Sparkles } from 'lucide-react';
 import { ACCENT_BY_ID, type AccentColor, type AvatarBgHex } from '../lib/pixelAvatar';
-import { getIqMeta, getSlapIntensityMeta, type RelationshipType } from '../lib/notes';
-import { formatLocalDateTime } from '../lib/sealTime';
+import { getSlapIntensityMeta, type RelationshipType } from '../lib/notes';
 import { PixelAvatarCanvas } from './PixelAvatarCanvas';
 
 export interface SentReceiptData {
@@ -22,7 +21,6 @@ interface CelebrateSendProps {
   recipientName: string;
   receipt: SentReceiptData;
   onWriteAnother: () => void;
-  instant?: boolean;
 }
 
 const CONFETTI_COLORS = [
@@ -39,7 +37,6 @@ export function CelebrateSend({
   recipientName,
   receipt,
   onWriteAnother,
-  instant = false,
 }: CelebrateSendProps) {
   const [confettiOn, setConfettiOn] = useState<boolean>(true);
   const [burstKey, setBurstKey] = useState<number>(0);
@@ -57,7 +54,6 @@ export function CelebrateSend({
   }, [burstKey]);
 
   const accent = ACCENT_BY_ID[receipt.accentColor];
-  const iqMeta = getIqMeta(receipt.iqEstimate);
   const slapMeta = getSlapIntensityMeta(receipt.slapIntensity);
 
   return (
@@ -94,7 +90,7 @@ export function CelebrateSend({
           <PixelAvatarCanvas
             grid={receipt.avatarGrid}
             bg={receipt.avatarBg}
-            label={`${instant ? 'Avatar' : 'Sealed avatar'} from ${receipt.displayName}`}
+            label={`Avatar from ${receipt.displayName}`}
             className="w-full aspect-square block"
           />
           <div
@@ -124,25 +120,17 @@ export function CelebrateSend({
         <div className="flex flex-col gap-5 text-left">
           <div className="stamp-in inline-flex items-center gap-2 self-start px-3 py-1 border border-[#0A0A0A] bg-[#22C98A] text-[#0A0A0A] text-xs font-bold">
             <Check className="w-4 h-4" aria-hidden="true" />
-            <span>{instant ? `Sent to ${recipientName}` : `Sealed for ${recipientName}`}</span>
+            <span>Sent to {recipientName}</span>
           </div>
 
           <div>
             <h3 className="text-3xl md:text-5xl font-semibold tracking-tight text-[#0A0A0A] leading-[1.06] balance">
-              {instant ? 'Your New Year note is live!' : 'Your New Year note is locked in!'}
+              Your note is in!
             </h3>
-            {instant ? (
-              <p className="mt-3 text-base text-[#0A0A0A]/75 max-w-xl">
-                Only {recipientName} can read it. Your message and answers are ready to read right
-                now — no countdown, no waiting.
-              </p>
-            ) : (
-              <p className="mt-3 text-base text-[#0A0A0A]/75 max-w-xl">
-                Only {recipientName} can see your avatar now. Your message stays sealed until{' '}
-                {formatLocalDateTime(receipt.unlockAtMs)} — the database rejects any read before then,
-                so nobody can peek, not even {recipientName}.
-              </p>
-            )}
+            <p className="mt-3 text-base text-[#0A0A0A]/75 max-w-xl">
+              Only {recipientName} can read it. Your message and answers are ready to read right
+              now.
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
