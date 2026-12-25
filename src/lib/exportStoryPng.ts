@@ -374,19 +374,26 @@ function drawMessage(
   const textH = Math.max(40, boxH - pad * 2);
 
   let chosenSize: number = BODY_SIZES[BODY_SIZES.length - 1];
-  let chosenLines: string[] = [];
-  for (const size of BODY_SIZES) {
+  let chosenLines: string[] | null = null;
+  // BODY_SIZES runs largest → smallest, so binary-search for the biggest size that fits.
+  let lo = 0;
+  let hi = BODY_SIZES.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const size = BODY_SIZES[mid];
+    const candidateLineH = Math.round(size * 1.34);
     ctx.font = `600 ${size}px ${FONT_STACK}`;
-    const lineH = Math.round(size * 1.34);
     const lines = wrapText(ctx, text, textW);
-    if (lines.length * lineH <= textH) {
+    if (lines.length * candidateLineH <= textH) {
       chosenSize = size;
       chosenLines = lines;
-      break;
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
     }
   }
   const lineH = Math.round(chosenSize * 1.34);
-  if (chosenLines.length === 0) {
+  if (chosenLines === null) {
     // Even the smallest size overflows: truncate to the lines that fit.
     ctx.font = `600 ${chosenSize}px ${FONT_STACK}`;
     const allLines = wrapText(ctx, text, textW);
@@ -536,19 +543,23 @@ export function renderStoryCanvas(options: StoryImageOptions): HTMLCanvasElement
   return canvas;
 }
 
-async function ensureStoryFonts(): Promise<void> {
-  try {
-    if (typeof document !== 'undefined' && 'fonts' in document) {
-      await Promise.all([
-        document.fonts.load(`700 64px "Inter Tight"`),
-        document.fonts.load(`600 52px "Inter Tight"`),
-        document.fonts.load(`600 31px "Inter Tight"`),
-      ]);
-      await document.fonts.ready;
-    }
-  } catch {
-    // The fallback stack renders fine if the web font cannot load.
+let storyFontsPromise: Promise<void> | null = null;
+
+function ensureStoryFonts(): Promise<void> {
+  if (typeof document === 'undefined' || !('fonts' in document)) return Promise.resolve();
+  if (!storyFontsPromise) {
+    storyFontsPromise = Promise.all([
+      document.fonts.load(`700 64px "Inter Tight"`),
+      document.fonts.load(`600 52px "Inter Tight"`),
+      document.fonts.load(`600 31px "Inter Tight"`),
+    ])
+      .then(() => document.fonts.ready)
+      .then(() => undefined)
+      .catch(() => {
+        // The fallback stack renders fine if the web font cannot load.
+      });
   }
+  return storyFontsPromise;
 }
 
 /** Renders the note and resolves with a PNG blob + a suggested filename. */

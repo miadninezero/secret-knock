@@ -11,7 +11,12 @@ import {
   type InboxConfig,
   type InboxSettingsInput,
 } from '../lib/inboxes';
-import { getSecretByNoteId, listCapsulesForInbox, type CapsuleNote } from '../lib/notes';
+import {
+  getSecretByNoteId,
+  listCapsulesForInbox,
+  type CapsuleNote,
+  type CapsuleSecretDoc,
+} from '../lib/notes';
 import { buildStoryImage, downloadStoryImage } from '../lib/exportStoryPng';
 import type { PromptAnswer } from '../lib/prompts';
 import { DEFAULT_UNLOCK_MS, formatDateOnly, formatLocalDateTime, formatRemaining } from '../lib/sealTime';
@@ -71,6 +76,9 @@ export function Dashboard({
   const [notesRefresh, setNotesRefresh] = useState<number>(0);
   const inboxLoadSeq = useRef(0);
   const inboxRef = useRef<InboxConfig | null>(null);
+  // Cached body reads so opening a note is instant after the background prefetch lands.
+  const secretCacheRef = useRef<Map<string, Promise<CapsuleSecretDoc | null>>>(new Map());
+  const secretValueRef = useRef<Map<string, CapsuleSecretDoc | null>>(new Map());
 
   const [setupDraft, setSetupDraft] = useState<InboxSettingsInput>({
     displayName: '',
@@ -93,11 +101,11 @@ export function Dashboard({
   // Story export (1080×1920 PNG for Instagram Stories)
   const [storyBlob, setStoryBlob] = useState<Blob | null>(null);
   const [storyFileName, setStoryFileName] = useState<string>('');
-  const [storyPreparing, setStoryPreparing] = useState<boolean>(false);
   const [storyBusy, setStoryBusy] = useState<'download' | 'share' | null>(null);
   const [storyDone, setStoryDone] = useState<boolean>(false);
   const [storyError, setStoryError] = useState<string | null>(null);
   const [canShareStory, setCanShareStory] = useState<boolean>(false);
+  const storyJobRef = useRef<Promise<{ blob: Blob; filename: string }> | null>(null);
 
   // Load the signed-in reader's own inbox config
   useEffect(() => {
@@ -181,6 +189,8 @@ export function Dashboard({
     let cancelled = false;
     setLoading(true);
     setLoadError(null);
+    secretCacheRef.current.clear();
+    secretValueRef.current.clear();
     listCapsulesForInbox(myInbox.ownerUid)
       .then((rows) => {
         if (!cancelled) setNotes(rows);
@@ -198,6 +208,52 @@ export function Dashboard({
       cancelled = true;
     };
   }, [authReady, uid, myInbox, refreshToken, notesRefresh]);
+
+  const loadSecret = (noteId: string): Promise<CapsuleSecretDoc | null> => {
+    const cache = secretCacheRef.current;
+    const cached = cache.get(noteId);
+    if (cached) return cached;
+    const request = getSecretByNoteId(noteId)
+      .then((secret) => {
+        secretValueRef.current.set(noteId, secret);
+        return secret;
+      })
+      .catch((error) => {
+        cache.delete(noteId);
+        throw error;
+      });
+    cache.set(noteId, request);
+    return request;
+  };
+
+  // Warm the newest open message bodies in the background so opening a note is instant.
+  useEffect(() => {
+    if (!authReady || !uid || !myInbox || notes.length === 0) return;
+    let cancelled = false;
+    const openNotes = notes
+      .filter((note) => Date.now() >= note.unlockAtMs)
+      .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0))
+      .slice(0, 12);
+    if (openNotes.length === 0) return;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        // Fetch in small parallel batches: the first visible notes are warm almost at once,
+        // and a long inbox doesn't open dozens of reads in a single burst.
+        for (let i = 0; i < openNotes.length; i += 4) {
+          if (cancelled) return;
+          await Promise.allSettled(
+            openNotes.slice(i, i + 4).map((note) => loadSecret(note.id))
+          );
+        }
+      })();
+    }, 20);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // loadSecret is recreated each render; the ids in `notes` are what matter here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authReady, uid, myInbox, notes]);
 
   const noteIsOpen = (note: CapsuleNote): boolean => now >= note.unlockAtMs;
 
@@ -300,7 +356,7 @@ export function Dashboard({
     setBodyError(null);
     setBodyNeedsRetry(false);
 
-    getSecretByNoteId(noteId)
+    loadSecret(noteId)
       .then((secret) => {
         if (cancelled) return;
         settled = true;
@@ -345,7 +401,7 @@ export function Dashboard({
   useEffect(() => {
     setStoryBlob(null);
     setStoryFileName('');
-    setStoryPreparing(false);
+    storyJobRef.current = null;
     setStoryBusy(null);
     setStoryDone(false);
     setStoryError(null);
@@ -376,62 +432,102 @@ export function Dashboard({
       return;
     }
     let cancelled = false;
-    setStoryPreparing(true);
     setStoryError(null);
-    buildStoryImage({
+    const job = buildStoryImage({
       note: selectedNote,
       body: revealedBody,
       answers: revealedAnswers,
       recipientName: displayOwnerName,
-    })
+    });
+    storyJobRef.current = job;
+    job
       .then(({ blob, filename }) => {
         if (cancelled) return;
         setStoryBlob(blob);
         setStoryFileName(filename);
       })
       .catch((err) => {
-        if (!cancelled) {
-          setStoryError(err instanceof Error ? err.message : 'Could not prepare the story image.');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setStoryPreparing(false);
+        if (cancelled) return;
+        storyJobRef.current = null;
+        setStoryError(err instanceof Error ? err.message : 'Could not prepare the story image.');
       });
     return () => {
       cancelled = true;
     };
   }, [selectedNote, selectedReadable, revealedBody, revealedAnswers, loadingBody, bodyError, displayOwnerName]);
 
-  const handleDownloadStory = () => {
-    if (!storyBlob || !storyFileName) return;
-    setStoryBusy('download');
+  const ensureStoryImage = async (): Promise<{ blob: Blob; filename: string } | null> => {
+    if (!selectedNote || revealedBody === null) return null;
+    if (storyBlob && storyFileName) return { blob: storyBlob, filename: storyFileName };
+    let job = storyJobRef.current;
+    if (!job) {
+      job = buildStoryImage({
+        note: selectedNote,
+        body: revealedBody,
+        answers: revealedAnswers,
+        recipientName: displayOwnerName,
+      });
+      storyJobRef.current = job;
+    }
     try {
-      downloadStoryImage(storyBlob, storyFileName);
-      setStoryDone(true);
-      window.setTimeout(() => setStoryDone(false), 2600);
-    } catch {
-      setStoryError('Could not save the story image. Please try again.');
-    } finally {
-      setStoryBusy(null);
+      const result = await job;
+      setStoryBlob(result.blob);
+      setStoryFileName(result.filename);
+      return result;
+    } catch (err) {
+      storyJobRef.current = null;
+      setStoryError(err instanceof Error ? err.message : 'Could not prepare the story image.');
+      return null;
     }
   };
 
+  const handleDownloadStory = async () => {
+    if (storyBusy) return;
+    setStoryBusy('download');
+    setStoryError(null);
+    const result = await ensureStoryImage();
+    if (result) {
+      try {
+        downloadStoryImage(result.blob, result.filename);
+        setStoryDone(true);
+        window.setTimeout(() => setStoryDone(false), 2600);
+      } catch {
+        setStoryError('Could not save the story image. Please try again.');
+      }
+    }
+    setStoryBusy(null);
+  };
+
   const handleShareStory = async () => {
-    if (!storyBlob || !storyFileName || !selectedNote) return;
+    if (storyBusy || !selectedNote) return;
+    setStoryBusy('share');
+    setStoryError(null);
+    const result = await ensureStoryImage();
+    if (!result) {
+      setStoryBusy(null);
+      return;
+    }
     try {
-      const file = new File([storyBlob], storyFileName, { type: 'image/png' });
+      const file = new File([result.blob], result.filename, { type: 'image/png' });
       if (typeof navigator.canShare !== 'function' || !navigator.canShare({ files: [file] })) {
         setCanShareStory(false);
+        downloadStoryImage(result.blob, result.filename);
+        setStoryDone(true);
+        window.setTimeout(() => setStoryDone(false), 2600);
         return;
       }
-      setStoryBusy('share');
       await navigator.share({
         files: [file],
         title: `A note for ${displayOwnerName}`,
       });
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
-        setStoryError('Could not open the share sheet. Try downloading the image instead.');
+        // The share sheet can expire a tap's activation while the image is finishing, or be
+        // unavailable. Falling back to a normal download keeps the action working with one tap.
+        downloadStoryImage(result.blob, result.filename);
+        setStoryDone(true);
+        window.setTimeout(() => setStoryDone(false), 2600);
+        setStoryError('Share sheet unavailable — image downloaded instead.');
       }
     } finally {
       setStoryBusy(null);
@@ -450,12 +546,22 @@ export function Dashboard({
 
   const handleOpenCard = (note: CapsuleNote) => {
     setSelectedNote(note);
-    setRevealedBody(null);
-    setRevealedAnswers([]);
-    setBodyLoadedFor(null);
     setBodyError(null);
     setBodyNeedsRetry(false);
     setBodyAttempt(0);
+    const values = secretValueRef.current;
+    if (values.has(note.id)) {
+      // The body was prefetched, so show it in the same render as the dialog — no loading flash.
+      const secret = values.get(note.id) ?? null;
+      setRevealedBody(secret?.body ?? 'Message not found.');
+      setRevealedAnswers(secret?.answers ?? []);
+      setBodyLoadedFor(note.id);
+      setLoadingBody(false);
+      return;
+    }
+    setRevealedBody(null);
+    setRevealedAnswers([]);
+    setBodyLoadedFor(null);
   };
 
   const handleRetryBody = () => {
@@ -789,8 +895,8 @@ export function Dashboard({
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                     <button
                       type="button"
-                      onClick={handleDownloadStory}
-                      disabled={!storyBlob || storyPreparing || storyBusy !== null}
+                      onClick={() => void handleDownloadStory()}
+                      disabled={storyBusy !== null}
                       className="btn-primary btn-sm justify-center"
                     >
                       {storyDone ? (
@@ -799,20 +905,18 @@ export function Dashboard({
                         <Download className="w-4 h-4" aria-hidden="true" />
                       )}
                       <span>
-                        {storyPreparing
+                        {storyBusy === 'download'
                           ? 'Preparing…'
-                          : storyBusy === 'download'
-                            ? 'Saving…'
-                            : storyDone
-                              ? 'Story image saved'
-                              : 'Export story image'}
+                          : storyDone
+                            ? 'Story image saved'
+                            : 'Export story image'}
                       </span>
                     </button>
                     {canShareStory && (
                       <button
                         type="button"
                         onClick={() => void handleShareStory()}
-                        disabled={!storyBlob || storyPreparing || storyBusy !== null}
+                        disabled={storyBusy !== null}
                         className="btn-secondary btn-sm justify-center"
                       >
                         <Share2 className="w-4 h-4" aria-hidden="true" />
@@ -821,9 +925,7 @@ export function Dashboard({
                     )}
                   </div>
                   <p className="text-[11px] leading-relaxed text-[#0A0A0A]/55">
-                    {storyPreparing
-                      ? 'Building a 1080×1920 story image…'
-                      : '1080×1920 PNG · ready for Instagram Stories.'}
+                    1080×1920 PNG · ready for Instagram Stories.
                   </p>
                   {storyError && (
                     <p className="text-[11px] font-semibold text-[#C82828]">{storyError}</p>
