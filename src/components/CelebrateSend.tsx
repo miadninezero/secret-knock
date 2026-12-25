@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Check, PartyPopper, RotateCcw, Sparkles } from 'lucide-react';
 import { ACCENT_BY_ID, type AccentColor, type AvatarBgHex } from '../lib/pixelAvatar';
-import { getSlapIntensityMeta, type RelationshipType } from '../lib/notes';
+import type { RelationshipType } from '../lib/notes';
 import { PixelAvatarCanvas } from './PixelAvatarCanvas';
 
 export interface SentReceiptData {
@@ -54,7 +54,6 @@ export function CelebrateSend({
   }, [burstKey]);
 
   const accent = ACCENT_BY_ID[receipt.accentColor];
-  const slapMeta = getSlapIntensityMeta(receipt.slapIntensity);
 
   return (
     <div className="relative overflow-hidden border-2 border-[#0A0A0A] bg-[#FFFFFF] shadow-[6px_6px_0_#0A0A0A] p-6 md:p-10 my-2">
@@ -103,16 +102,6 @@ export function CelebrateSend({
             <div className="text-lg font-bold tracking-tight truncate mt-0.5">
               {receipt.displayName}
             </div>
-            {receipt.slapCount > 0 && (
-              <div className="mt-1.5">
-                <span
-                  className="inline-block px-1.5 py-0.5 border border-[#0A0A0A] text-[#0A0A0A] font-bold text-[10px] tnum"
-                  style={{ backgroundColor: slapMeta.color }}
-                >
-                  For {recipientName}: {receipt.slapCount}× slap · L{receipt.slapIntensity}
-                </span>
-              </div>
-            )}
           </div>
         </div>
 

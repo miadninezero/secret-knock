@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#F3ACF0" />
     <title>Secret Knock — write a note</title>
     <meta
       name="description"
@@ -16,12 +17,92 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap"
+    />
+    <link
       href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <style>
+      /* First-paint shell shown until React mounts (the app replaces #root). */
+      html, body { margin: 0; }
+      #boot {
+        min-height: 100vh;
+        background: #FFFFFF;
+        color: #0A0A0A;
+        font-family: "Inter Tight", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      #boot .boot-top {
+        height: 64px;
+        display: flex;
+        align-items: center;
+        padding: 0 20px;
+        border-bottom: 2px solid #0A0A0A;
+      }
+      #boot .boot-logo {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      #boot .boot-body { max-width: 960px; margin: 0 auto; padding: 36px 20px; }
+      #boot .boot-pill {
+        width: 118px; height: 22px; margin-bottom: 16px;
+        border: 1px solid #0A0A0A; background: #F3ACF0;
+      }
+      #boot .boot-title {
+        width: min(78vw, 520px); height: 38px; margin-bottom: 14px;
+        background: #0A0A0A; opacity: 0.14;
+      }
+      #boot .boot-sub {
+        width: min(58vw, 360px); height: 14px; margin-bottom: 28px;
+        background: #0A0A0A; opacity: 0.1;
+      }
+      #boot .boot-card {
+        height: 250px; border: 2px solid #0A0A0A; background: #FFFFFF;
+        box-shadow: 6px 6px 0 #0A0A0A;
+      }
+      #boot .boot-pulse { animation: bootpulse 1.4s ease-in-out infinite; }
+      #boot .boot-sr {
+        position: absolute; width: 1px; height: 1px; overflow: hidden;
+        clip: rect(0 0 0 0); white-space: nowrap;
+      }
+      @keyframes bootpulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { #boot .boot-pulse { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot" role="status" aria-label="Loading Secret Knock">
+        <div class="boot-top">
+          <span class="boot-logo">
+            <svg viewBox="0 0 6 5" width="24" height="20" shape-rendering="crispEdges" aria-hidden="true" fill="currentColor">
+              <path d="M0 0h6v1H0zM0 1h2v1H0zM4 1h2v1H4zM0 2h1v1H0zM2 2h1v1H2zM3 2h1v1H3zM5 2h1v1H5zM0 3h1v1H0zM5 3h1v1H5zM0 4h6v1H0z" />
+            </svg>
+            Secret Knock
+          </span>
+        </div>
+        <div class="boot-body">
+          <div class="boot-pill boot-pulse"></div>
+          <div class="boot-title boot-pulse"></div>
+          <div class="boot-sub boot-pulse"></div>
+          <div class="boot-card"></div>
+          <span class="boot-sr">Loading…</span>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

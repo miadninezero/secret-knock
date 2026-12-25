@@ -15,17 +15,13 @@ import {
   type AvatarCategory,
   type AvatarPreset,
 } from '../lib/pixelAvatar';
-import {
-  createNoteAtomic,
-  MAX_BODY_LENGTH,
-  updateNoteAtomic,
-  type CapsuleNote,
-} from '../lib/notes';
+import type { CapsuleNote } from '../lib/notes';
 import { MAX_TEXT_ANSWER, type PromptAnswer, type PromptDef } from '../lib/prompts';
 import { CelebrateSend, type SentReceiptData } from './CelebrateSend';
 import { PixelAvatarCanvas } from './PixelAvatarCanvas';
 
 const DRAFT_STORAGE_KEY = 'jan01_note_draft_simple_v1';
+const MAX_BODY_LENGTH = 2000;
 
 type PickerCategory = Exclude<AvatarCategory, 'all'>;
 
@@ -237,6 +233,7 @@ export function NoteComposer({
 
     setSubmitting(true);
     try {
+      const { createNoteAtomic, updateNoteAtomic } = await import('../lib/notes');
       const promptAnswers = buildPromptAnswers();
       const base = editing
         ? {

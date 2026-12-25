@@ -118,6 +118,8 @@ src/
     KeyPanel.tsx / CelebrateSend.tsx / ErrorBoundary.tsx
   lib/
     firebase.ts               Firebase init (+ optional demo env endpoints)
+    backend.ts                lazy Firebase/reader surface, loaded after first paint
+    inboxCache.ts             localStorage cache for public inbox metadata (no Firebase import)
     notes.ts / inboxes.ts     Firestore reads/writes, validation, instant-only note creation
     prompts.ts                prompt/answer types, bounds and serialisation
     exportStoryPng.ts         canvas renderer for 1080×1920 Instagram story images

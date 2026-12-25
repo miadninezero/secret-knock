@@ -9,13 +9,18 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
   DEFAULT_RECIPIENT_NAME,
-  ID_REGEX,
   sanitizeAnonymityMode,
   sanitizeRecipientName,
   sanitizeTimerMode,
   type AnonymityMode,
   type TimerMode,
 } from './notes';
+import {
+  isValidInboxId,
+  readCachedDefaultInboxId,
+  writeCachedDefaultInboxId,
+  writeCachedPublicInbox,
+} from './inboxCache';
 import { parsePrompts, serializePrompts, type PromptDef } from './prompts';
 import { DEFAULT_UNLOCK_MS } from './sealTime';
 import { DEFAULT_THEME_ID, sanitizeThemeId, type ThemeId } from './themes';
@@ -23,6 +28,8 @@ import { DEFAULT_THEME_ID, sanitizeThemeId, type ThemeId } from './themes';
 export const INBOXES_COLLECTION = 'inboxes';
 export const SITE_CONFIG_COLLECTION = 'siteConfig';
 export const SITE_DEFAULT_DOC = 'default';
+
+export { isValidInboxId } from './inboxCache';
 
 /** Re-exported from notes.ts so inbox and note code share one definition. */
 export {
@@ -55,11 +62,6 @@ export interface InboxSettingsInput {
   unlockAtMs: number;
   anonymityMode: AnonymityMode;
   timerMode: TimerMode;
-}
-
-export function isValidInboxId(id: string | null | undefined): id is string {
-  if (!id) return false;
-  return id.length >= 1 && id.length <= 128 && ID_REGEX.test(id);
 }
 
 function timestampToMs(val: unknown): number | null {
@@ -110,10 +112,13 @@ export function subscribePublicInbox(
     doc(db, INBOXES_COLLECTION, inboxId),
     (snap) => {
       if (!snap.exists()) {
+        writeCachedPublicInbox(inboxId, null);
         onInbox(null);
         return;
       }
-      onInbox(mapInboxDoc(inboxId, snap.data() as Record<string, unknown>));
+      const inbox = mapInboxDoc(inboxId, snap.data() as Record<string, unknown>);
+      writeCachedPublicInbox(inboxId, inbox);
+      onInbox(inbox);
     },
     () => onInbox(null)
   );
@@ -123,11 +128,16 @@ export function subscribePublicInbox(
 export async function getDefaultInboxId(): Promise<string | null> {
   try {
     const snap = await getDoc(doc(db, SITE_CONFIG_COLLECTION, SITE_DEFAULT_DOC));
-    if (!snap.exists()) return null;
+    if (!snap.exists()) {
+      writeCachedDefaultInboxId(null);
+      return null;
+    }
     const value = String((snap.data() as Record<string, unknown>).inboxId ?? '');
-    return isValidInboxId(value) ? value : null;
+    const id = isValidInboxId(value) ? value : null;
+    writeCachedDefaultInboxId(id);
+    return id;
   } catch {
-    return null;
+    return readCachedDefaultInboxId();
   }
 }
 
@@ -151,6 +161,7 @@ export async function claimDefaultInbox(): Promise<void> {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    writeCachedDefaultInboxId(user.uid);
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('Another reader')) throw error;
     handleFirestoreError(error, OperationType.CREATE, path);

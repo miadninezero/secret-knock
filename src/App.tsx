@@ -1,32 +1,40 @@
-import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
-import { auth } from './lib/firebase';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
-  consumeGoogleRedirectResult,
-  createReaderAccount,
-  generateReaderKey,
-  loadStoredReaderKey,
-  normalizeReaderKey,
-  signInWithGoogleAccount,
-  signInWithReaderKey,
-  storeReaderKey,
-  clearStoredReaderKey,
-} from './lib/keyIdentity';
-import {
-  createMyInbox,
-  getDefaultInboxId,
   isValidInboxId,
-  subscribePublicInbox,
-  type InboxConfig,
-  type InboxSettingsInput,
-} from './lib/inboxes';
-import { MAX_RECIPIENT_NAME, type CapsuleNote } from './lib/notes';
+  readCachedDefaultInboxId,
+  readCachedPublicInbox,
+} from './lib/inboxCache';
+import type { InboxConfig, InboxSettingsInput } from './lib/inboxes';
+import type { CapsuleNote } from './lib/notes';
 import type { PromptAnswer } from './lib/prompts';
 import { DEFAULT_THEME_ID, type ThemeId } from './lib/themes';
 import { AvatarMarquee } from './components/AvatarMarquee';
 import { HowItWorks } from './components/HowItWorks';
 import { NoteComposer, type EditingNoteState } from './components/NoteComposer';
-import { Dashboard } from './components/DashboardSimple';
+
+type Backend = typeof import('./lib/backend');
+
+// Firebase (Auth + Firestore) lives behind a dynamic import so the first paint only ships
+// React and the writer UI. Every caller shares the same promise.
+let backendPromise: Promise<Backend> | null = null;
+function loadBackend(): Promise<Backend> {
+  if (!backendPromise) {
+    backendPromise = import('./lib/backend').catch((error) => {
+      backendPromise = null;
+      throw error;
+    });
+  }
+  return backendPromise;
+}
+
+const MAX_NAME_LENGTH = 30;
+
+// The reader dashboard is below the fold and pulls in the key/settings/story-export code;
+// load it lazily so the writer view paints sooner.
+const LazyDashboard = lazy(() =>
+  import('./components/DashboardSimple').then((module) => ({ default: module.Dashboard }))
+);
 
 function readInitialBoxParam(): string | null {
   try {
@@ -47,7 +55,7 @@ function readInitialForParam(): string | null {
     const cleaned = name
       .replace(/[^a-zA-Z0-9\s\-'.]/g, '')
       .trim()
-      .slice(0, MAX_RECIPIENT_NAME);
+      .slice(0, MAX_NAME_LENGTH);
     return cleaned || null;
   } catch {
     return null;
@@ -81,10 +89,10 @@ function usePublicInbox(id: string | null): { inbox: InboxConfig | null; loaded:
     id: string | null;
     inbox: InboxConfig | null;
     loaded: boolean;
-  }>({
-    id,
-    inbox: null,
-    loaded: id === null,
+  }>(() => {
+    if (!id) return { id, inbox: null, loaded: true };
+    const cached = readCachedPublicInbox(id);
+    return cached ? { id, inbox: cached, loaded: true } : { id, inbox: null, loaded: false };
   });
 
   useEffect(() => {
@@ -92,20 +100,65 @@ function usePublicInbox(id: string | null): { inbox: InboxConfig | null; loaded:
       setState({ id, inbox: null, loaded: true });
       return;
     }
-    setState({ id, inbox: null, loaded: false });
-    return subscribePublicInbox(id, (inbox) => setState({ id, inbox, loaded: true }));
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+    // Keep a cached inbox on screen while the live subscription reconnects; only blank the
+    // card when switching to a different inbox id.
+    setState((prev) =>
+      prev.id === id && prev.inbox ? prev : { id, inbox: null, loaded: false }
+    );
+    void loadBackend()
+      .then(({ subscribePublicInbox }) => {
+        if (cancelled) return;
+        unsubscribe = subscribePublicInbox(id, (inbox) => setState({ id, inbox, loaded: true }));
+      })
+      .catch(() => {
+        if (!cancelled) setState({ id, inbox: null, loaded: true });
+      });
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
   }, [id]);
 
   // The id can change (default inbox resolved, or the reader signs in) one render before the
   // effect above runs. Treat that render as loading so stale state never flashes.
-  if (state.id !== id) return { inbox: null, loaded: id === null };
+  if (state.id !== id) {
+    const cached = id ? readCachedPublicInbox(id) : null;
+    return cached ? { inbox: cached, loaded: true } : { inbox: null, loaded: id === null };
+  }
   return { inbox: state.inbox, loaded: state.loaded };
+}
+
+/** Lightweight placeholder for the code-split reader dashboard. */
+function DashboardSkeleton() {
+  return (
+    <section
+      id="dashboard"
+      data-surface="sodium"
+      className="border-t border-[#0A0A0A] py-16 md:py-24 px-5 md:px-7"
+      aria-busy="true"
+    >
+      <div className="max-w-[1440px] mx-auto">
+        <p className="text-xs font-medium text-[#0A0A0A]/75 mb-2">
+          Private reader inbox · Google account or guest key
+        </p>
+        <h2 className="text-3xl md:text-5xl font-semibold tracking-tight text-[#0A0A0A] balance">
+          Your private inbox.
+        </h2>
+        <div className="mt-8 h-36 border border-[#0A0A0A] bg-[#FFFFFF] flex items-center justify-center gap-3 text-sm text-[#0A0A0A]/70">
+          <span className="inline-block w-3 h-3 bg-[#0A0A0A] animate-pulse" aria-hidden="true" />
+          Loading inbox…
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
-  const [readerKey, setReaderKey] = useState<string | null>(() => loadStoredReaderKey());
+  const [readerKey, setReaderKey] = useState<string | null>(null);
   const [restoringKey, setRestoringKey] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState<number>(0);
@@ -113,8 +166,13 @@ export function App() {
   const [scrolled, setScrolled] = useState<boolean>(false);
 
   const [urlBoxId] = useState<string | null>(() => readInitialBoxParam());
-  const [defaultInboxId, setDefaultInboxId] = useState<string | null>(null);
-  const [defaultInboxIdLoaded, setDefaultInboxIdLoaded] = useState<boolean>(false);
+  const [defaultInboxId, setDefaultInboxId] = useState<string | null>(() =>
+    urlBoxId ? null : readCachedDefaultInboxId()
+  );
+  const [defaultInboxIdLoaded, setDefaultInboxIdLoaded] = useState<boolean>(
+    () => Boolean(urlBoxId) || defaultInboxId !== null
+  );
+  const [dashboardReady, setDashboardReady] = useState<boolean>(false);
   const [myInbox, setMyInbox] = useState<InboxConfig | null>(null);
   const [myInboxLoaded, setMyInboxLoaded] = useState<boolean>(false);
   const [themeId, setThemeId] = useState<ThemeId>(DEFAULT_THEME_ID);
@@ -158,55 +216,67 @@ export function App() {
   // Restore the cached reader key on load — no Google account involved.
   useEffect(() => {
     let cancelled = false;
-    const unsub = onAuthStateChanged(auth, (nextUser) => {
+    let unsubscribe: (() => void) | null = null;
+    void (async () => {
+      let backend: Backend;
+      try {
+        backend = await loadBackend();
+      } catch {
+        if (!cancelled) setAuthReady(true);
+        return;
+      }
       if (cancelled) return;
-      setUser(nextUser);
-      if (nextUser) {
-        // A Google account is its own way back in; a guest key cached here would only
-        // resurface as a surprise later, so drop it.
-        if (nextUser.providerData.some((provider) => provider.providerId === 'google.com')) {
-          clearStoredReaderKey();
-          setReaderKey(null);
+      setReaderKey(backend.loadStoredReaderKey());
+      unsubscribe = backend.onAuthStateChanged(backend.auth, (nextUser) => {
+        if (cancelled) return;
+        setUser(nextUser);
+        if (nextUser) {
+          // A Google account is its own way back in; a guest key cached here would only
+          // resurface as a surprise later, so drop it.
+          if (nextUser.providerData.some((provider) => provider.providerId === 'google.com')) {
+            backend.clearStoredReaderKey();
+            setReaderKey(null);
+          }
+          setAuthReady(true);
+          return;
         }
-        setAuthReady(true);
-        return;
-      }
-      const stored = loadStoredReaderKey();
-      if (!stored) {
-        setAuthReady(true);
-        return;
-      }
-      // Firebase has no live session: sign back in with the key cached in this browser.
-      setRestoringKey(true);
-      signInWithReaderKey(stored)
-        .then((cred) => {
-          if (!cancelled) {
-            setUser(cred.user);
-            setReaderKey(stored);
-          }
-        })
-        .catch((err) => {
-          if (!cancelled) {
-            setAuthError(err instanceof Error ? err.message : 'Could not restore this browser.');
-          }
-        })
-        .finally(() => {
-          if (!cancelled) {
-            setRestoringKey(false);
-            setAuthReady(true);
-          }
-        });
-    });
-    // Finish a Google sign-in that came back from the redirect fallback.
-    consumeGoogleRedirectResult().catch((err) => {
-      if (!cancelled) {
-        setAuthError(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.');
-      }
-    });
-
+        const stored = backend.loadStoredReaderKey();
+        if (!stored) {
+          setAuthReady(true);
+          return;
+        }
+        // Firebase has no live session: sign back in with the key cached in this browser.
+        setRestoringKey(true);
+        backend
+          .signInWithReaderKey(stored)
+          .then((cred) => {
+            if (!cancelled) {
+              setUser(cred.user);
+              setReaderKey(stored);
+            }
+          })
+          .catch((err) => {
+            if (!cancelled) {
+              setAuthError(err instanceof Error ? err.message : 'Could not restore this browser.');
+            }
+          })
+          .finally(() => {
+            if (!cancelled) {
+              setRestoringKey(false);
+              setAuthReady(true);
+            }
+          });
+      });
+      // Finish a Google sign-in that came back from the redirect fallback.
+      backend.consumeGoogleRedirectResult().catch((err) => {
+        if (!cancelled) {
+          setAuthError(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.');
+        }
+      });
+    })();
     return () => {
       cancelled = true;
-      unsub();
+      unsubscribe?.();
     };
   }, []);
 
@@ -219,14 +289,17 @@ export function App() {
       return;
     }
     let cancelled = false;
-    getDefaultInboxId()
-      .then((id) => {
+    void (async () => {
+      try {
+        const { getDefaultInboxId } = await loadBackend();
+        const id = await getDefaultInboxId();
         if (!cancelled) setDefaultInboxId(id);
-      })
-      .catch(() => undefined)
-      .finally(() => {
+      } catch {
+        // Keep any cached default id if the backend can't load.
+      } finally {
         if (!cancelled) setDefaultInboxIdLoaded(true);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };
@@ -266,9 +339,10 @@ export function App() {
 
   const handleCreateInbox = useCallback(async (settings: InboxSettingsInput) => {
     setAuthError(null);
-    const key = generateReaderKey();
-    const cred = await createReaderAccount(key);
-    storeReaderKey(key);
+    const backend = await loadBackend();
+    const key = backend.generateReaderKey();
+    const cred = await backend.createReaderAccount(key);
+    backend.storeReaderKey(key);
     setReaderKey(key);
     // The new session's token can take a beat to reach the Firestore client, so retry the
     // first write a couple of times. If it still fails the account + key exist and the
@@ -276,7 +350,7 @@ export function App() {
     let lastError: unknown = null;
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
-        await createMyInbox(settings, cred.user.uid);
+        await backend.createMyInbox(settings, cred.user.uid);
         lastError = null;
         break;
       } catch (err) {
@@ -295,29 +369,32 @@ export function App() {
 
   const handleRestoreKey = useCallback(async (rawKey: string) => {
     setAuthError(null);
-    const normalized = normalizeReaderKey(rawKey);
+    const backend = await loadBackend();
+    const normalized = backend.normalizeReaderKey(rawKey);
     if (!normalized) {
       throw new Error(
         'That does not look like a reader key. It should be 25 letters/digits, e.g. K7Q2M-9XV4B-3RTYH-8PDWC-6NMZA.'
       );
     }
-    await signInWithReaderKey(normalized);
-    storeReaderKey(normalized);
+    await backend.signInWithReaderKey(normalized);
+    backend.storeReaderKey(normalized);
     setReaderKey(normalized);
   }, []);
 
   const handleGoogleSignIn = useCallback(async () => {
     setAuthError(null);
-    await signInWithGoogleAccount();
+    const backend = await loadBackend();
+    await backend.signInWithGoogleAccount();
   }, []);
 
   const handleForgetBrowser = useCallback(async () => {
     setEditing(null);
     setMyInbox(null);
     setMyInboxLoaded(true);
-    clearStoredReaderKey();
+    const backend = await loadBackend();
+    backend.clearStoredReaderKey();
     setReaderKey(null);
-    await signOut(auth);
+    await backend.signOut(backend.auth);
   }, []);
 
   const handleSaved = useCallback((_noteId: string, wasEdit: boolean) => {
@@ -333,6 +410,36 @@ export function App() {
     },
     []
   );
+
+  // Defer the reader dashboard chunk briefly after first paint (or immediately if someone
+  // heads for the inbox), so the writer view isn't held back by the reader bundle.
+  useEffect(() => {
+    if (dashboardReady) return;
+    let cancelled = false;
+    const wake = () => {
+      if (!cancelled) setDashboardReady(true);
+    };
+    if (window.location.hash === '#dashboard') {
+      wake();
+      return;
+    }
+    const timer = window.setTimeout(wake, 800);
+    const onClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.('a[href="#dashboard"]')) wake();
+    };
+    const onHash = () => {
+      if (window.location.hash === '#dashboard') wake();
+    };
+    document.addEventListener('click', onClick, true);
+    window.addEventListener('hashchange', onHash);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      document.removeEventListener('click', onClick, true);
+      window.removeEventListener('hashchange', onHash);
+    };
+  }, [dashboardReady]);
 
   const authProvider: 'google' | 'guest' =
     user?.providerData.some((provider) => provider.providerId === 'google.com') ? 'google' : 'guest';
@@ -428,23 +535,29 @@ export function App() {
         {/* Avatar showcase */}
         <AvatarMarquee />
 
-        {/* Private reader inbox dashboard */}
-        <Dashboard
-          activeThemeId={themeId}
-          onChangeTheme={setThemeId}
-          onInboxState={handleInboxState}
-          readerKey={readerKey}
-          user={user}
-          authReady={authReady}
-          refreshToken={refreshToken}
-          onEditNote={handleEditNote}
-          onCreateInbox={handleCreateInbox}
-          onRestoreKey={handleRestoreKey}
-          onGoogleSignIn={handleGoogleSignIn}
-          onForgetBrowser={handleForgetBrowser}
-          authProvider={authProvider}
-          userEmail={user?.email ?? null}
-        />
+        {/* Private reader inbox dashboard — code-split and loaded after first paint */}
+        {dashboardReady ? (
+          <Suspense fallback={<DashboardSkeleton />}>
+            <LazyDashboard
+              activeThemeId={themeId}
+              onChangeTheme={setThemeId}
+              onInboxState={handleInboxState}
+              readerKey={readerKey}
+              user={user}
+              authReady={authReady}
+              refreshToken={refreshToken}
+              onEditNote={handleEditNote}
+              onCreateInbox={handleCreateInbox}
+              onRestoreKey={handleRestoreKey}
+              onGoogleSignIn={handleGoogleSignIn}
+              onForgetBrowser={handleForgetBrowser}
+              authProvider={authProvider}
+              userEmail={user?.email ?? null}
+            />
+          </Suspense>
+        ) : (
+          <DashboardSkeleton />
+        )}
       </main>
 
       {/* Quiet footer */}
