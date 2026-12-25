@@ -1,0 +1,625 @@
+// Firestore security-rules tests for the key-based sealed notes.
+// Run with:  firebase emulators:exec --only firestore --project demo-sealed-notes "node --test tests/"
+// The emulator enforces the real firestore.rules, so these assertions are the proof that
+// nobody can read a message before its timer runs out.
+import { test, before, after } from 'node:test';
+import { readFileSync } from 'node:fs';
+import {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} from '@firebase/rules-unit-testing';
+import {
+  Timestamp,
+  doc,
+  getDoc,
+  getDocs,
+  collection,
+  query,
+  where,
+  setDoc,
+  writeBatch,
+  serverTimestamp,
+} from 'firebase/firestore';
+
+const HOUR = 3600_000;
+const MINUTE = 60_000;
+const OWNER = 'reader_owner';
+const OTHER = 'reader_other';
+const GUEST = 'guest';
+
+let testEnv;
+
+const futureUnlock = () => Timestamp.fromMillis(Date.now() + 2 * HOUR);
+const pastUnlock = () => Timestamp.fromMillis(Date.now() - MINUTE);
+
+function inboxDoc(overrides = {}) {
+  return {
+    ownerUid: OWNER,
+    displayName: 'Miad',
+    themeId: 'sodium',
+    unlockAt: futureUnlock(),
+    anonymityMode: 'choice',
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+    ...overrides,
+  };
+}
+
+function capsuleDoc(overrides = {}) {
+  return {
+    inboxId: OWNER,
+    authorUid: GUEST,
+    displayName: 'Dana',
+    isAnonymous: false,
+    accentColor: 'pink',
+    avatarGrid: '0'.repeat(100),
+    avatarBg: '#A98BF7',
+    charCount: 5,
+    slapCount: 1,
+    slapIntensity: 3,
+    iqEstimate: 3,
+    relationship: 'friend',
+    unlockAt: futureUnlock(),
+    ...overrides,
+  };
+}
+
+function secretDoc(noteId, overrides = {}) {
+  return {
+    noteId,
+    inboxId: OWNER,
+    authorUid: GUEST,
+    body: 'hello there',
+    unlockAt: futureUnlock(),
+    ...overrides,
+  };
+}
+
+/** Seeds docs with rules disabled (what an admin / earlier data would look like). */
+async function seed(path, data) {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), path), data);
+  });
+}
+
+/** Writes a capsule + its secret in one batch and returns the promise. */
+function writeNote(db, noteId, capsule, secret) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'capsules', noteId), {
+    ...capsule,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'capsuleSecrets', noteId), {
+    ...secret,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return batch.commit();
+}
+
+before(async () => {
+  testEnv = await initializeTestEnvironment({
+    projectId: 'demo-sealed-notes',
+    firestore: {
+      host: '127.0.0.1',
+      port: 8080,
+      rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8'),
+    },
+  });
+  await testEnv.clearFirestore();
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: futureUnlock() }));
+});
+
+after(async () => {
+  await testEnv?.cleanup();
+});
+
+// ---------------------------------------------------------------- writing notes
+
+test('guest can seal a note that matches the inbox timer', async () => {
+  const db = testEnv.unauthenticatedContext().firestore();
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock }));
+  await assertSucceeds(
+    writeNote(db, 'note_ok', capsuleDoc({ unlockAt: unlock }), secretDoc('note_ok', { unlockAt: unlock }))
+  );
+});
+
+test('writer cannot pick an earlier seal time than the inbox timer', async () => {
+  const db = testEnv.unauthenticatedContext().firestore();
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  const earlier = Timestamp.fromMillis(Date.now() + 60_000);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock }));
+  await assertFails(
+    writeNote(db, 'note_early', capsuleDoc({ unlockAt: earlier }), secretDoc('note_early', { unlockAt: earlier }))
+  );
+});
+
+test('writer cannot seal a note with a past unlock time', async () => {
+  const db = testEnv.unauthenticatedContext().firestore();
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: futureUnlock() }));
+  await assertFails(
+    writeNote(db, 'note_past', capsuleDoc({ unlockAt: pastUnlock() }), secretDoc('note_past', { unlockAt: pastUnlock() }))
+  );
+});
+
+test('capsule without its paired secret is rejected', async () => {
+  const db = testEnv.unauthenticatedContext().firestore();
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock }));
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'capsules', 'note_orphan'), {
+    ...capsuleDoc({ unlockAt: unlock }),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await assertFails(batch.commit());
+});
+
+test('guest cannot spoof another author id, signed-in writer cannot claim guest', async () => {
+  const guestDb = testEnv.unauthenticatedContext().firestore();
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock }));
+  await assertFails(
+    writeNote(
+      guestDb,
+      'note_spoof',
+      capsuleDoc({ unlockAt: unlock, authorUid: OTHER }),
+      secretDoc('note_spoof', { unlockAt: unlock, authorUid: OTHER })
+    )
+  );
+  const otherDb = testEnv.authenticatedContext(OTHER).firestore();
+  await assertFails(
+    writeNote(
+      otherDb,
+      'note_spoof2',
+      capsuleDoc({ unlockAt: unlock, authorUid: GUEST }),
+      secretDoc('note_spoof2', { unlockAt: unlock, authorUid: GUEST })
+    )
+  );
+});
+
+test('sister / brother relationship is accepted (regression)', async () => {
+  const db = testEnv.unauthenticatedContext().firestore();
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock }));
+  await assertSucceeds(
+    writeNote(
+      db,
+      'note_sister',
+      capsuleDoc({ unlockAt: unlock, relationship: 'sister' }),
+      secretDoc('note_sister', { unlockAt: unlock })
+    )
+  );
+});
+
+// ------------------------------------------------------------- time-lock reads
+
+test('owner cannot read a message body before the timer runs out (server clock)', async () => {
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock }));
+  await seed('capsules/note_locked', {
+    ...capsuleDoc({ unlockAt: unlock }),
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  });
+  await seed('capsuleSecrets/note_locked', {
+    ...secretDoc('note_locked', { unlockAt: unlock }),
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  });
+
+  const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+  await assertFails(getDoc(doc(ownerDb, 'capsuleSecrets', 'note_locked')));
+
+  const otherDb = testEnv.authenticatedContext(OTHER).firestore();
+  await assertFails(getDoc(doc(otherDb, 'capsuleSecrets', 'note_locked')));
+
+  const guestDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(getDoc(doc(guestDb, 'capsuleSecrets', 'note_locked')));
+});
+
+test('owner can read a message body once the timer has run out', async () => {
+  const unlock = pastUnlock();
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock }));
+  await seed('capsules/note_open', {
+    ...capsuleDoc({ unlockAt: unlock }),
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  });
+  await seed('capsuleSecrets/note_open', {
+    ...secretDoc('note_open', { unlockAt: unlock }),
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  });
+
+  const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+  await assertSucceeds(getDoc(doc(ownerDb, 'capsuleSecrets', 'note_open')));
+
+  // Someone else's key never opens it, even after the timer.
+  const otherDb = testEnv.authenticatedContext(OTHER).firestore();
+  await assertFails(getDoc(doc(otherDb, 'capsuleSecrets', 'note_open')));
+});
+
+test('message bodies can never be listed, even by the owner', async () => {
+  const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+  await assertFails(getDocs(collection(ownerDb, 'capsuleSecrets')));
+});
+
+test('owner can list envelopes for their inbox before unlock, strangers cannot', async () => {
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock }));
+  await seed('capsules/note_env', {
+    ...capsuleDoc({ unlockAt: unlock }),
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  });
+
+  const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+  await assertSucceeds(getDocs(query(collection(ownerDb, 'capsules'), where('inboxId', '==', OWNER))));
+  await assertSucceeds(getDoc(doc(ownerDb, 'capsules', 'note_env')));
+
+  const otherDb = testEnv.authenticatedContext(OTHER).firestore();
+  await assertFails(getDoc(doc(otherDb, 'capsules', 'note_env')));
+  await assertFails(getDocs(query(collection(otherDb, 'capsules'), where('inboxId', '==', OWNER))));
+});
+
+test('an edit cannot move the frozen seal time earlier or edit an opened note', async () => {
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock }));
+  await seed('capsules/note_edit', {
+    ...capsuleDoc({ unlockAt: unlock, authorUid: OWNER }),
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  });
+  await seed('capsuleSecrets/note_edit', {
+    ...secretDoc('note_edit', { unlockAt: unlock, authorUid: OWNER }),
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  });
+
+  const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+  const earlier = Timestamp.fromMillis(Date.now() + MINUTE);
+  const batch = writeBatch(ownerDb);
+  batch.update(doc(ownerDb, 'capsules', 'note_edit'), {
+    unlockAt: earlier,
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(doc(ownerDb, 'capsuleSecrets', 'note_edit'), {
+    unlockAt: earlier,
+    body: 'sneaky rewrite',
+    updatedAt: serverTimestamp(),
+  });
+  await assertFails(batch.commit());
+
+  // A legitimate body edit before unlock still works for the writer.
+  const okBatch = writeBatch(ownerDb);
+  okBatch.update(doc(ownerDb, 'capsuleSecrets', 'note_edit'), {
+    body: 'fixed typo',
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(okBatch.commit());
+});
+
+test('deleting a secret without its capsule is rejected', async () => {
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed('capsules/note_del', {
+    ...capsuleDoc({ unlockAt: unlock, authorUid: OWNER }),
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  });
+  await seed('capsuleSecrets/note_del', {
+    ...secretDoc('note_del', { unlockAt: unlock, authorUid: OWNER }),
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  });
+  const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+  await assertFails(
+    writeBatch(ownerDb)
+      .delete(doc(ownerDb, 'capsuleSecrets', 'note_del'))
+      .commit()
+  );
+});
+
+// ------------------------------------------------------------ anonymity rules
+
+test('fully anonymous link rejects named notes, accepts anonymous ones', async () => {
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock, anonymityMode: 'always_anonymous' }));
+  const db = testEnv.unauthenticatedContext().firestore();
+
+  await assertFails(
+    writeNote(
+      db,
+      'note_named_reject',
+      capsuleDoc({ unlockAt: unlock, displayName: 'Dana', isAnonymous: false }),
+      secretDoc('note_named_reject', { unlockAt: unlock })
+    )
+  );
+  await assertSucceeds(
+    writeNote(
+      db,
+      'note_anon_ok',
+      capsuleDoc({ unlockAt: unlock, displayName: 'Anonymous', isAnonymous: true }),
+      secretDoc('note_anon_ok', { unlockAt: unlock })
+    )
+  );
+});
+
+test('names-required link rejects anonymous notes, accepts named ones', async () => {
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock, anonymityMode: 'always_named' }));
+  const db = testEnv.unauthenticatedContext().firestore();
+
+  await assertFails(
+    writeNote(
+      db,
+      'note_anon_reject',
+      capsuleDoc({ unlockAt: unlock, displayName: 'Anonymous', isAnonymous: true }),
+      secretDoc('note_anon_reject', { unlockAt: unlock })
+    )
+  );
+  await assertSucceeds(
+    writeNote(
+      db,
+      'note_named_ok',
+      capsuleDoc({ unlockAt: unlock, displayName: 'Dana', isAnonymous: false }),
+      secretDoc('note_named_ok', { unlockAt: unlock })
+    )
+  );
+});
+
+// -------------------------------------------------------------- inbox settings
+
+test('inbox can only be created by its owner with a future timer', async () => {
+  const ownerDb = testEnv.authenticatedContext('reader_fresh_b').firestore();
+  const otherDb = testEnv.authenticatedContext('reader_x').firestore();
+
+  // someone else trying to write into the owner's inbox path
+  await assertFails(
+    setDoc(doc(otherDb, 'inboxes', OWNER), {
+      ...inboxDoc(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // own path, past timer → rejected
+  await assertFails(
+    setDoc(doc(ownerDb, 'inboxes', 'reader_fresh_a'), {
+      ...inboxDoc({ ownerUid: 'reader_fresh_a', unlockAt: pastUnlock() }),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // own path, valid timer → accepted
+  await assertSucceeds(
+    setDoc(doc(ownerDb, 'inboxes', 'reader_fresh_b'), {
+      ...inboxDoc({ ownerUid: 'reader_fresh_b' }),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+});
+
+test('inbox timer can move later but never into the past', async () => {
+  const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock }));
+
+  await assertFails(
+    setDoc(
+      doc(ownerDb, 'inboxes', OWNER),
+      { unlockAt: pastUnlock(), updatedAt: serverTimestamp() },
+      { merge: true }
+    )
+  );
+
+  await assertSucceeds(
+    setDoc(
+      doc(ownerDb, 'inboxes', OWNER),
+      {
+        unlockAt: Timestamp.fromMillis(Date.now() + 5 * HOUR),
+        anonymityMode: 'always_anonymous',
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    )
+  );
+});
+
+test('site default pointer can be claimed once by a reader that owns an inbox', async () => {
+  const otherDb = testEnv.authenticatedContext('reader_claimer').firestore();
+  // no inbox for this reader yet → cannot claim
+  await assertFails(
+    setDoc(doc(otherDb, 'siteConfig', 'default'), {
+      inboxId: 'reader_claimer',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  await seed('inboxes/reader_claimer', inboxDoc({ ownerUid: 'reader_claimer' }));
+  await assertFails(
+    setDoc(doc(otherDb, 'siteConfig', 'default'), {
+      inboxId: OWNER,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    setDoc(doc(otherDb, 'siteConfig', 'default'), {
+      inboxId: 'reader_claimer',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  // once claimed, nobody can re-point it
+  const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+  await assertFails(
+    setDoc(doc(ownerDb, 'siteConfig', 'default'), {
+      inboxId: OWNER,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+});
+
+// ---------------------------------------------- reader questions & writer timers
+
+test('inbox accepts optional timerMode and prompts, and rejects bad shapes', async () => {
+  const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+  const unlock = Timestamp.fromMillis(Date.now() + 2 * HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock }));
+
+  await assertSucceeds(
+    setDoc(
+      doc(ownerDb, 'inboxes', OWNER),
+      {
+        timerMode: 'writer',
+        prompts: JSON.stringify([
+          { id: 'p1', kind: 'poll', question: 'Pick one', options: ['A', 'B'], required: true },
+        ]),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    )
+  );
+
+  await assertSucceeds(
+    setDoc(
+      doc(ownerDb, 'inboxes', OWNER),
+      { timerMode: 'instant', updatedAt: serverTimestamp() },
+      { merge: true }
+    )
+  );
+
+  await assertFails(
+    setDoc(
+      doc(ownerDb, 'inboxes', OWNER),
+      { timerMode: 'sometimes', updatedAt: serverTimestamp() },
+      { merge: true }
+    )
+  );
+
+  await assertFails(
+    setDoc(
+      doc(ownerDb, 'inboxes', OWNER),
+      { prompts: 'x'.repeat(6001), updatedAt: serverTimestamp() },
+      { merge: true }
+    )
+  );
+});
+
+test('writer-picked timer mode accepts later unlocks and rejects earlier or far-future ones', async () => {
+  const db = testEnv.unauthenticatedContext().firestore();
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock, timerMode: 'writer' }));
+
+  const later = Timestamp.fromMillis(unlock.toMillis() + 2 * HOUR);
+  await assertSucceeds(
+    writeNote(db, 'note_writer_later', capsuleDoc({ unlockAt: later }), secretDoc('note_writer_later', { unlockAt: later }))
+  );
+
+  const earlier = Timestamp.fromMillis(unlock.toMillis() - 30 * MINUTE);
+  await assertFails(
+    writeNote(db, 'note_writer_earlier', capsuleDoc({ unlockAt: earlier }), secretDoc('note_writer_earlier', { unlockAt: earlier }))
+  );
+
+  const tooFar = Timestamp.fromMillis(unlock.toMillis() + 366 * 24 * HOUR);
+  await assertFails(
+    writeNote(db, 'note_writer_far', capsuleDoc({ unlockAt: tooFar }), secretDoc('note_writer_far', { unlockAt: tooFar }))
+  );
+
+  // The capsule and its secret must still agree on the chosen timer.
+  await assertFails(
+    writeNote(
+      db,
+      'note_writer_mismatch',
+      capsuleDoc({ unlockAt: later }),
+      secretDoc('note_writer_mismatch', { unlockAt: unlock })
+    )
+  );
+});
+
+test('sealed answers are accepted, bounded, and editable by their author', async () => {
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock }));
+  const db = testEnv.unauthenticatedContext().firestore();
+  const answers = JSON.stringify([
+    { id: 'p1', kind: 'poll', question: 'Pick one', answer: 'A' },
+  ]);
+
+  await assertSucceeds(
+    writeNote(
+      db,
+      'note_answers',
+      capsuleDoc({ unlockAt: unlock }),
+      secretDoc('note_answers', { unlockAt: unlock, answers })
+    )
+  );
+
+  await assertFails(
+    writeNote(
+      db,
+      'note_answers_big',
+      capsuleDoc({ unlockAt: unlock }),
+      secretDoc('note_answers_big', { unlockAt: unlock, answers: 'x'.repeat(4001) })
+    )
+  );
+
+  const writerDb = testEnv.authenticatedContext('writer_answers').firestore();
+  await seed('capsules/note_answers_edit', {
+    ...capsuleDoc({ unlockAt: unlock, authorUid: 'writer_answers' }),
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  });
+  await seed('capsuleSecrets/note_answers_edit', {
+    ...secretDoc('note_answers_edit', { unlockAt: unlock, authorUid: 'writer_answers' }),
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  });
+
+  await assertSucceeds(
+    writeBatch(writerDb)
+      .update(doc(writerDb, 'capsuleSecrets', 'note_answers_edit'), {
+        body: 'updated body',
+        answers,
+        updatedAt: serverTimestamp(),
+      })
+      .commit()
+  );
+});
+
+test('instant inboxes open notes immediately and reject future-dated ones', async () => {
+  const future = Timestamp.fromMillis(Date.now() + 2 * HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: future, timerMode: 'instant' }));
+  const db = testEnv.unauthenticatedContext().firestore();
+  const justNow = Timestamp.fromMillis(Date.now() - 60 * 1000);
+
+  await assertSucceeds(
+    writeNote(
+      db,
+      'note_instant',
+      capsuleDoc({ unlockAt: justNow }),
+      secretDoc('note_instant', { unlockAt: justNow, body: 'Instant hello' })
+    )
+  );
+
+  // The reader can open it right away.
+  const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+  await assertSucceeds(getDoc(doc(ownerDb, 'capsuleSecrets', 'note_instant')));
+
+  // Instant inboxes may not seal notes for the future.
+  await assertFails(
+    writeNote(
+      db,
+      'note_instant_future',
+      capsuleDoc({ unlockAt: future }),
+      secretDoc('note_instant_future', { unlockAt: future })
+    )
+  );
+});

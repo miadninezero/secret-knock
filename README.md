@@ -1,0 +1,128 @@
+# Sealed Notes — Simple build (instant only)
+
+A clean, small version of the Happy New Year note site. Friends write a message, roll a random
+pixel avatar from a category, answer any questions the reader added, and send. Notes open
+**instantly** — there is no countdown and no timer option anywhere.
+
+The reader (the inbox owner) gets a private dashboard to create their link, add polls/short
+questions, and read what arrived.
+
+## The writer flow
+
+1. **Your message** — one textarea. That is the only required field.
+2. **Pick an avatar** — tap a category (Female, Male, Aesthetic, Cute, Animals, Food) and hit
+   **Randomize**. The avatar is always a random 10×10 look from that category; writers never pick
+   individual avatars and there is no pixel editor. The preview shows the rolled avatar.
+3. **Reader questions** — this step only appears if the reader added polls or short questions.
+   Up to 5 prompts, each marked Required or Optional.
+4. **Send note** — the message is readable the moment it is sent.
+
+Every note is **anonymous** by design — the name field, relationship, IQ estimate, card colour
+picker and slap-o-meter from the larger build are gone. The backend still stores the legacy
+fields (`relationship: "friend"`, `slapCount: 0`, `slapIntensity: 3`, `iqEstimate: 3`,
+`displayName: "Anonymous"`) so the existing Firestore rules and data shape keep working.
+
+## Reader controls
+
+- **Link settings** — name on the link, theme, questions & polls, copy invite link, claim the bare
+  site URL. There is **no countdown / timer control** in this build.
+- **Instant only** — every inbox is written with `timerMode: "instant"`. Notes are created with an
+  `unlockAt` a minute in the past, so Firestore opens them immediately; the rules reject notes
+  dated in the future for an instant inbox. Inboxes carried over from earlier builds are moved to
+  `instant` by the client the next time the owner loads their dashboard or saves any setting.
+- **Questions & polls** — up to 5 prompts (polls with 2–6 options, or short-answer questions),
+  each Required or Optional. Answers are stored with the note and shown after it opens (instantly).
+- **Notes inbox** — a clean grid of received notes (avatar, Anonymous, date, ready/sealed chip).
+  Open any note to read the message and any answers. Notes from older timed builds stay sealed
+  until their stored timer runs out.
+- **Guest key or Google** — the same identity model as before: Google sign-in, or a generated
+  guest key (`XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`) that restores the inbox on any device.
+
+## Setup
+
+```bash
+npm install
+npm run dev        # Vite on http://localhost:3000
+npm run build      # production bundle in dist/
+npm run lint       # tsc --noEmit
+npm run test:rules # Firestore rules tests (needs Java + firebase-tools + emulator)
+```
+
+1. Put your Firebase web config in `firebase-applet-config.json` (project id, API key, named
+   Firestore database id).
+2. In Firebase Console → Authentication, enable **Google** and **Email/Password** (guest keys are
+   derived email/password accounts).
+3. Deploy the rules: `npx firebase deploy --only firestore:rules` (or paste `firestore.rules`
+   into Firestore → Rules). **Redeploy after pulling this build** — the rules must know the
+   `timerMode: "instant"` value and the optional `prompts` / `answers` fields.
+4. The GitHub Pages workflow in `.github/workflows/pages.yml` deploys only the static site; it
+   does not deploy rules.
+
+## Security model
+
+`firestore.rules` is the source of truth; all checks run on the server clock.
+
+- `inboxes/{uid}` — public config (name, theme, unlockAt, anonymityMode, optional timerMode and
+  prompts). Single-doc `get` only; never listable. Only the owner can write.
+- `capsules/{id}` — envelope: avatar, display name, legacy rating fields, `unlockAt` (frozen),
+  timestamps. No body.
+- `capsuleSecrets/{id}` — message body + optional answers. `get` only when
+  `request.time >= unlockAt` and only for the inbox owner or the note's own writer. `list` is
+  always denied.
+- This build always writes instant notes (`unlockAt` ≈ one minute ago), which the rules allow only
+  when the inbox has `timerMode == "instant"`. The unlock check is still enforced by Firestore on
+  every read; editing or replaying a cached snapshot cannot bypass it.
+- Legacy timed notes (from the larger build) keep their frozen `unlockAt` and stay sealed until
+  then.
+- Writer answers are validated on the client and bounded by rules (`prompts` ≤ 6000 chars,
+  `answers` ≤ 4000 chars).
+
+`tests/firestore.rules.test.mjs` starts the Firestore emulator and asserts 21 cases — including
+unlock timing, freeze, list denial, guest/owner access, writer-picked timers, instant notes,
+sealed answers, and prompt/timerMode validation. All 21 pass with the emulator.
+
+## Optional public demo build
+
+The client can be pointed at a throwaway Firebase Emulator Suite exposed through tunnels, so a
+demo never touches the production project:
+
+```bash
+firebase emulators:start --only firestore,auth --project demo-sealed-notes
+cloudflared tunnel --url http://127.0.0.1:8080  # → VITE_DEMO_FIRESTORE_HOST=host.trycloudflare.com
+cloudflared tunnel --url http://127.0.0.1:9099  # → VITE_DEMO_AUTH_URL=https://host.trycloudflare.com
+
+VITE_DEMO_FIRESTORE_HOST=… VITE_DEMO_AUTH_URL=https://… \
+  VITE_DEMO_FIRESTORE_DB='(default)' VITE_DEMO_MODE=1 npm run build
+```
+
+Normal builds ignore all `VITE_DEMO_*` variables. Demo data lives only in that emulator and
+disappears when it stops. Seed the emulator through its admin API; never reuse real keys.
+
+## Project map
+
+```
+src/
+  App.tsx                     page composition (composer → how it works → avatars → dashboard)
+  components/
+    NoteComposer.tsx          message + category/randomize avatar + optional reader questions
+    DashboardSimple.tsx       reader inbox (key panel, link settings, notes, note dialog)
+    LinkSettings.tsx          name / theme / questions & polls / invite link / bare URL
+    InboxSetupFields.tsx      shared create-form fields (name, theme)
+    PromptBuilder.tsx         reader's poll & question editor
+    ReaderAccess.tsx          create/restore inbox (Google or guest key)
+    HowItWorks.tsx            three-step explainer (message → avatar → instant)
+    AvatarMarquee.tsx         decorative strip of every avatar
+    PixelAvatarCanvas.tsx     pixel-avatar renderer
+    KeyPanel.tsx / CelebrateSend.tsx / ErrorBoundary.tsx
+  lib/
+    firebase.ts               Firebase init (+ optional demo env endpoints)
+    notes.ts / inboxes.ts     Firestore reads/writes, validation, instant-only note creation
+    prompts.ts                prompt/answer types, bounds and serialisation
+    keyIdentity.ts            guest key derivation, Google auth helpers
+    pixelAvatar.ts            48 avatar presets in 6 categories
+    sealTime.ts / useNow.ts / themes.ts / sha256.ts
+firestore.rules               server-side security rules
+tests/firestore.rules.test.mjs
+```
+
+Everything else is denied by the catch-all rule in `firestore.rules`.
