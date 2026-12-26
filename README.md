@@ -114,7 +114,7 @@ src/
     LinkSettings.tsx          name / theme / questions & polls / invite link
     InboxSetupFields.tsx      shared create-form fields (name, theme)
     PromptBuilder.tsx         reader's poll & question editor
-    ReaderAccess.tsx          create/restore inbox (Google or guest key)
+    ReaderAccess.tsx          create/restore inbox (guest first, then Google)
     HowItWorks.tsx            one-line flow strip (write → roll → send)
     AvatarMarquee.tsx         decorative strip of every avatar
     PixelAvatarCanvas.tsx     pixel-avatar renderer

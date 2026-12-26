@@ -494,8 +494,6 @@ export function App() {
             dashboardElement
           ) : (
             <HomeLanding
-              activeThemeId={themeId}
-              onChangeTheme={setThemeId}
               onCreateInbox={handleCreateInbox}
               onRestoreWithKey={handleRestoreKey}
               onGoogleSignIn={handleGoogleSignIn}

@@ -585,8 +585,6 @@ export function Dashboard({
         {!user && authReady && (
           <>
             <ReaderAccess
-              activeThemeId={activeThemeId}
-              onChangeTheme={onChangeTheme}
               onCreateInbox={onCreateInbox}
               onRestoreWithKey={onRestoreKey}
               onGoogleSignIn={onGoogleSignIn}

@@ -1,7 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { InboxSettingsInput } from '../lib/inboxes';
-import type { ThemeId } from '../lib/themes';
 
 // Sign-up pulls in the form + Firebase-adjacent code; load it after the hero paints.
 const LazyReaderAccess = lazy(() =>
@@ -9,8 +8,6 @@ const LazyReaderAccess = lazy(() =>
 );
 
 interface HomeLandingProps {
-  activeThemeId: ThemeId;
-  onChangeTheme: (themeId: ThemeId) => void;
   onCreateInbox: (settings: InboxSettingsInput) => Promise<void>;
   onRestoreWithKey: (rawKey: string) => Promise<void>;
   onGoogleSignIn: () => Promise<void>;
@@ -18,8 +15,6 @@ interface HomeLandingProps {
 
 /** The base URL is the reader's front door: no personal name, just sign-up. */
 export function HomeLanding({
-  activeThemeId,
-  onChangeTheme,
   onCreateInbox,
   onRestoreWithKey,
   onGoogleSignIn,
@@ -84,8 +79,6 @@ export function HomeLanding({
             }
           >
             <LazyReaderAccess
-              activeThemeId={activeThemeId}
-              onChangeTheme={onChangeTheme}
               onCreateInbox={onCreateInbox}
               onRestoreWithKey={onRestoreWithKey}
               onGoogleSignIn={onGoogleSignIn}
