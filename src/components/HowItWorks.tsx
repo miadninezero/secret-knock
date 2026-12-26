@@ -1,7 +1,7 @@
 const STEPS = [
   { number: '01', label: 'Write' },
   { number: '02', label: 'Roll an avatar' },
-  { number: '03', label: 'Send — opens instantly' },
+  { number: '03', label: 'Send instantly' },
 ] as const;
 
 /** One-line reminder of the flow; kept tiny so the composer stays front and centre. */

@@ -130,10 +130,10 @@ export async function consumeGoogleRedirectResult(): Promise<void> {
 function describeGoogleAuthError(error: unknown): string {
   const code = authCode(error);
   if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
-    return 'Google sign-in is not switched on for this Firebase project yet. In the Firebase console open Authentication → Sign-in method → enable Google, then try again.';
+    return 'Google sign in is not switched on for this Firebase project yet. In the Firebase console open Authentication → Sign-in method → enable Google, then try again.';
   }
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return 'Google sign-in was cancelled.';
+    return 'Google sign in was cancelled.';
   }
   if (code === 'auth/popup-blocked') {
     return 'Your browser blocked the Google popup. Allow popups for this site and try again.';
@@ -142,7 +142,7 @@ function describeGoogleAuthError(error: unknown): string {
     return 'Network error while talking to Google. Check your connection and try again.';
   }
   if (error instanceof Error && error.message) return error.message;
-  return 'Google sign-in failed. Please try again.';
+  return 'Google sign in failed. Please try again.';
 }
 
 /** Creates the key-derived account. Throws a human-readable Error on failure. */
@@ -182,7 +182,7 @@ export function describeKeyAuthError(error: unknown, mode: 'create' | 'signin'):
   }
   if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
     return mode === 'signin'
-      ? 'No inbox exists for that key. Check for typos — a key is 25 letters/digits, e.g. K7Q2M-9XV4B-3RTYH-8PDWC-6NMZA.'
+      ? 'No inbox exists for that key. Check for typos. A key is 25 letters/digits, e.g. K7Q2M-9XV4B-3RTYH-8PDWC-6NMZA.'
       : 'This key could not be registered. Generate a new key and try again.';
   }
   if (code === 'auth/weak-password') {

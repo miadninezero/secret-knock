@@ -506,7 +506,7 @@ export function Dashboard({
         downloadStoryImage(result.blob, result.filename);
         setStoryDone(true);
         window.setTimeout(() => setStoryDone(false), 2600);
-        setStoryError('Share sheet unavailable — image downloaded instead.');
+        setStoryError('Share sheet unavailable. Image downloaded instead.');
       }
     } finally {
       setStoryBusy(null);
@@ -811,9 +811,9 @@ export function Dashboard({
                     <span>Opens {formatLocalDateTime(selectedNote.unlockAtMs)}</span>
                   </div>
                   <p className="text-sm opacity-85 leading-relaxed">
-                    This note hasn’t opened yet — {formatRemaining(selectedNote.unlockAtMs - now)}{' '}
-                    left. The check runs on the server clock, so changing this device’s clock or
-                    editing the page changes nothing.
+                    This note hasn’t opened yet. It opens in {formatRemaining(selectedNote.unlockAtMs - now)}.
+                    The check runs on the server clock, so changing this device’s clock or editing
+                    the page changes nothing.
                   </p>
                 </div>
               ) : loadingBody && revealedBody === null ? (

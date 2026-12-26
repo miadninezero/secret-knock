@@ -158,7 +158,7 @@ export function PromptBuilder({ prompts, saving, onSave }: PromptBuilderProps) {
 
       {atLimit && !editing && (
         <p className="text-xs text-[#0A0A0A]/60">
-          That’s the limit for one link — remove a question to add another.
+          That’s the limit for one link. Remove a question to add another.
         </p>
       )}
 
@@ -311,7 +311,7 @@ export function PromptBuilder({ prompts, saving, onSave }: PromptBuilderProps) {
           {kind === 'poll' ? (
             <div className="flex flex-col gap-2">
               <span className="text-xs font-semibold text-[#0A0A0A]">
-                Options <span className="font-normal opacity-60">(2–{MAX_POLL_OPTIONS})</span>
+                Options <span className="font-normal opacity-60">(2 to {MAX_POLL_OPTIONS})</span>
               </span>
               <div className="flex flex-col gap-2">
                 {options.map((option, index) => (

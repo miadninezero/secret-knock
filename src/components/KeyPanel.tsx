@@ -54,7 +54,7 @@ export function KeyPanel({
   const handleDownload = () => {
     if (!readerKey) return;
     const lines = [
-      'SECRET KNOCK — GUEST KEY',
+      'SECRET KNOCK · GUEST KEY',
       'Keep this private. Anyone with this key can open the inbox and its notes.',
       '',
       `Key:   ${formatReaderKey(readerKey)}`,
@@ -118,7 +118,7 @@ export function KeyPanel({
         </div>
         <p className="text-xs text-[#0A0A0A]/70 leading-relaxed">
           Open this site on another browser or phone, choose <strong>Continue with Google</strong>,
-          and you land straight back in this inbox — same link, settings and notes.
+          and you land straight back in this inbox with the same link, settings and notes.
         </p>
       </div>
     );
@@ -216,7 +216,7 @@ export function KeyPanel({
 
           {confirmForget && (
             <p className="text-xs font-medium text-[#0A0A0A] bg-[#FFE17D] border border-[#0A0A0A] px-3 py-2">
-              Without the key the inbox can&apos;t be reopened here — and the notes in it can&apos;t
+              Without the key the inbox can&apos;t be reopened here, and the notes in it can&apos;t
               be recovered by anyone. Make sure you saved it first.
             </p>
           )}
@@ -225,7 +225,7 @@ export function KeyPanel({
         <div className="flex items-start gap-3 border border-[#0A0A0A] bg-[#FFE17D] px-4 py-3">
           <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
           <p className="text-sm text-[#0A0A0A]">
-            This browser is signed in, but its key isn&apos;t cached here — so it can&apos;t be shown
+            This browser is signed in, but its key isn&apos;t cached here, so it can&apos;t be shown
             or backed up. Forget this browser and restore with your saved key if you need the key
             back.
           </p>

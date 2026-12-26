@@ -145,7 +145,7 @@ export const TIMER_MODE_OPTIONS: readonly TimerModeOption[] = [
   {
     id: 'instant',
     label: 'Instant',
-    hint: 'No countdown — every note opens as soon as it is sent.',
+    hint: 'No countdown. Every note opens as soon as it is sent.',
   },
   {
     id: 'inbox',
@@ -155,7 +155,7 @@ export const TIMER_MODE_OPTIONS: readonly TimerModeOption[] = [
   {
     id: 'writer',
     label: 'Each writer picks',
-    hint: 'Writers choose their own open time — never earlier than your timer.',
+    hint: 'Writers choose their own open time. It can never be earlier than your timer.',
   },
 ] as const;
 
@@ -216,7 +216,7 @@ export function getSlapIntensityMeta(level: number): { label: string; color: str
   if (safe <= 4) return { label: 'Cheeky flick', color: '#7CC7FF' };
   if (safe <= 6) return { label: 'Proper smack', color: '#FFE17D' };
   if (safe <= 8) return { label: 'Heavy whack', color: '#FF8FC4' };
-  return { label: 'Full-power slap', color: '#FF5A5A' };
+  return { label: 'Full power slap', color: '#FF5A5A' };
 }
 
 export interface CapsuleNote {
@@ -531,7 +531,7 @@ export async function updateNoteAtomic(noteId: string, input: NoteDraftInput): P
     await batch.commit();
   } catch (error) {
     if (isPermissionDenied(error)) {
-      throw new Error('This note could not be edited — its capsule may already be open.');
+      throw new Error('This note could not be edited. Its capsule may already be open.');
     }
     handleFirestoreError(error, OperationType.UPDATE, `${CAPSULES_COLLECTION}/${noteId}`);
   }

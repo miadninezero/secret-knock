@@ -39,7 +39,7 @@ export function HomeLanding({
           </h1>
           <p className="mt-4 text-base md:text-lg text-[#0A0A0A]/75 max-w-2xl">
             Create your inbox, share one link, and let anyone write you an anonymous note.
-            Writers don’t need an account — they just write, roll an avatar, and send.
+            Writers don’t need an account. They just write, roll an avatar, and send.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-[#0A0A0A]">
             <span className="inline-flex items-center gap-2">
@@ -79,7 +79,7 @@ export function HomeLanding({
           <Suspense
             fallback={
               <div className="border-2 border-[#0A0A0A] bg-[#FFFFFF] shadow-[6px_6px_0_#0A0A0A] p-6 md:p-8 text-sm text-[#0A0A0A]/70">
-                Loading sign-up…
+                Loading sign up…
               </div>
             }
           >

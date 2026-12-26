@@ -21,7 +21,7 @@ export class ErrorBoundary extends Component<Props, State> {
       const parsed = JSON.parse(readable) as { error?: string; operationType?: string };
       if (parsed && typeof parsed.error === 'string') {
         readable = parsed.error.includes('permission')
-          ? 'Access was denied by the time-lock or permission rules.'
+          ? 'Access was denied by the time lock or permission rules.'
           : parsed.error;
       }
     } catch {

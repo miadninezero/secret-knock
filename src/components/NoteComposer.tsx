@@ -206,7 +206,7 @@ export function NoteComposer({
     const trimmedBody = body.trim();
     if (trimmedBody.length === 0) {
       setFieldError('body');
-      setErrorMsg('Write a message first — even one line works.');
+      setErrorMsg('Write a message first. Even one line works.');
       document.getElementById('note-body')?.focus();
       return;
     }
@@ -339,7 +339,7 @@ export function NoteComposer({
                     Anonymous note
                   </span>
                   <span className="inline-flex items-center px-2.5 py-1 border border-[#0A0A0A]/25 bg-[#FFFFFF]/70 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0A0A0A]/65">
-                    No sign-in required
+                    No account needed
                   </span>
                   {!celebration && (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-[#0A0A0A] bg-[#FFFFFF] text-[11px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]">
@@ -414,8 +414,7 @@ export function NoteComposer({
                 Open the invite link they sent you. A working link ends with{' '}
                 <code className="px-1 py-0.5 border border-[#0A0A0A]/30 bg-[#FFFFFF] text-xs">
                   ?box=…
-                </code>{' '}
-                — it connects your note to their inbox automatically.
+                </code>{'. It connects your note to their inbox automatically.'}
               </p>
               <p className="mt-3 text-sm text-[#0A0A0A]/75 leading-relaxed">
                 No link yet? Ask them to open <strong>My inbox</strong> and hit{' '}
@@ -479,7 +478,7 @@ export function NoteComposer({
               />
               {fieldError === 'body' && (
                 <p className="text-xs font-bold text-[#C82828]">
-                  Write a message first — even one line works.
+                  Write a message first. Even one line works.
                 </p>
               )}
               <div className="pixel-progress" aria-hidden="true">
@@ -582,7 +581,7 @@ export function NoteComposer({
                       A few quick questions from {recipientName}
                     </h3>
                     <p className="mt-0.5 text-xs md:text-sm text-[#0A0A0A]/60">
-                      Required ones are marked — the rest are optional.
+                      Required ones are marked. The rest are optional.
                     </p>
                   </div>
                 </div>

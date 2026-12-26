@@ -261,7 +261,7 @@ export function App() {
       // Finish a Google sign-in that came back from the redirect fallback.
       backend.consumeGoogleRedirectResult().catch((err) => {
         if (!cancelled) {
-          setAuthError(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.');
+          setAuthError(err instanceof Error ? err.message : 'Google sign in failed. Please try again.');
         }
       });
     })();
@@ -283,11 +283,11 @@ export function App() {
     if (urlBoxId) {
       document.title = effectiveRecipientName
         ? `Write a note for ${effectiveRecipientName} · Secret Knock`
-        : 'Secret Knock — write a note';
+        : 'Secret Knock · Write a note';
     } else if (user) {
-      document.title = 'Secret Knock — your inbox';
+      document.title = 'Secret Knock · Your inbox';
     } else {
-      document.title = 'Secret Knock — collect notes from your friends';
+      document.title = 'Secret Knock · Collect notes from your friends';
     }
   }, [urlBoxId, effectiveRecipientName, user]);
 

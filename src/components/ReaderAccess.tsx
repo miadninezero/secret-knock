@@ -50,7 +50,7 @@ export function ReaderAccess({
     try {
       await onGoogleSignIn();
     } catch (err) {
-      setGoogleError(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.');
+      setGoogleError(err instanceof Error ? err.message : 'Google sign in failed. Please try again.');
     } finally {
       setGoogleBusy(false);
     }
@@ -91,7 +91,7 @@ export function ReaderAccess({
     <div className="mt-10 flex flex-col gap-6">
       {demoMode && (
         <div className="border-2 border-[#0A0A0A] bg-[#FFE17D] p-5 md:p-6 text-sm leading-relaxed text-[#0A0A0A] shadow-[4px_4px_0_#0A0A0A]">
-          <strong>Demo mode.</strong> Google sign-in is disabled in this hosted demo. Use{' '}
+          <strong>Demo mode.</strong> Google sign in is disabled in this hosted demo. Use{' '}
           <strong>Restore key</strong> with the demo key you were given, or create a fresh inbox
           under <strong>New inbox</strong>. Data lives in a temporary local emulator and may reset.
         </div>
@@ -117,7 +117,7 @@ export function ReaderAccess({
             </h3>
             <p className="text-sm md:text-base text-[#0A0A0A]/75 mt-2">
               Your inbox is tied to your Google account, so signing in again on another browser or
-              phone brings it back — nothing to save. New here? It creates your inbox in the next
+              phone brings it back with nothing to save. New here? It creates your inbox in the next
               step.
             </p>
           </div>
@@ -299,7 +299,7 @@ export function ReaderAccess({
                     className="field h-12 px-4 text-base tracking-widest font-semibold placeholder:tracking-normal placeholder:font-normal"
                   />
                   <span className="text-xs text-[#0A0A0A]/65">
-                    Dashes and spaces are optional — case doesn&apos;t matter.
+                    Spaces and punctuation are optional. Case doesn&apos;t matter.
                   </span>
                 </label>
 
