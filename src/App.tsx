@@ -518,8 +518,9 @@ export function App() {
             {/* One-line orientation strip */}
             <HowItWorks />
 
-            {/* Avatar showcase */}
-            <AvatarMarquee />
+            {/* Avatar showcase: wait for the link to resolve so it doesn't mount during the
+                short loading layout, then mount only when near the viewport */}
+            {writerLoaded && <AvatarMarquee />}
 
             {/* Bottom prompt: viewers of someone else's link can start their own inbox */}
             {!user && (

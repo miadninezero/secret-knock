@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDown,
   BarChart3,
@@ -107,6 +107,7 @@ export function NoteComposer({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<'body' | null>(null);
   const [celebration, setCelebration] = useState<SentReceiptData | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
 
   // Every note in this build is instant. While editing an older timed note, the note's own
   // stored timer still decides whether it is open already.
@@ -129,17 +130,20 @@ export function NoteComposer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Persist the draft while creating a new note.
+  // Persist the draft while creating a new note (debounced so typing stays smooth on phones).
   useEffect(() => {
     if (editing) return;
-    try {
-      window.localStorage.setItem(
-        DRAFT_STORAGE_KEY,
-        JSON.stringify({ body, category, avatarId: preset.id })
-      );
-    } catch {
-      // Storage unavailable — ignore.
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(
+          DRAFT_STORAGE_KEY,
+          JSON.stringify({ body, category, avatarId: preset.id })
+        );
+      } catch {
+        // Storage unavailable — ignore.
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [body, category, preset.id, editing]);
 
   // Load an existing note into the editor.
@@ -154,6 +158,25 @@ export function NoteComposer({
     setFieldError(null);
     setCelebration(null);
   }, [editing]);
+
+  // After sending on a phone, jump straight to the confirmation instead of a long smooth
+  // scroll from the bottom of the form. Also dismiss the keyboard.
+  useEffect(() => {
+    if (!celebration) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
+    const raf = window.requestAnimationFrame(() => {
+      const el = sectionRef.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY - 76;
+      const root = document.documentElement;
+      const previous = root.style.scrollBehavior;
+      root.style.scrollBehavior = 'auto';
+      window.scrollTo(0, Math.max(0, top));
+      root.style.scrollBehavior = previous;
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [celebration]);
 
   const setAnswer = (promptId: string, value: string) => {
     setAnswers((prev) => ({ ...prev, [promptId]: value }));
@@ -292,9 +315,6 @@ export function NoteComposer({
           // Ignore.
         }
         onSaved(receipt.noteId, false);
-        window.setTimeout(() => {
-          document.getElementById('write')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 60);
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not send your note. Try again.');
@@ -321,6 +341,7 @@ export function NoteComposer({
 
   return (
     <section
+      ref={sectionRef}
       id="write"
       data-surface="paper"
       className="writer-canvas border-b-2 border-[#0A0A0A] py-10 md:py-14 px-5 md:px-7"

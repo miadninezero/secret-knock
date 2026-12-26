@@ -60,7 +60,6 @@ export function Dashboard({
   userEmail,
 }: DashboardProps) {
   const uid = user?.uid ?? null;
-  const now = useNow(1000);
 
   const [myInbox, setMyInbox] = useState<InboxConfig | null>(null);
   const [inboxLoading, setInboxLoading] = useState<boolean>(false);
@@ -69,6 +68,10 @@ export function Dashboard({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [notes, setNotes] = useState<CapsuleNote[]>([]);
+  // Instant inboxes almost never have pending notes; tick once a minute unless a legacy
+  // locked note needs a live countdown. Avoids re-rendering the dashboard every second.
+  const hasLockedNotes = notes.some((note) => note.unlockAtMs > Date.now());
+  const now = useNow(hasLockedNotes ? 1000 : 60_000);
   const [loading, setLoading] = useState<boolean>(false);
   const [notesRefresh, setNotesRefresh] = useState<number>(0);
   const inboxLoadSeq = useRef(0);
