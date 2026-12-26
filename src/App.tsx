@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { ArrowUpRight } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { isValidInboxId, readCachedPublicInbox } from './lib/inboxCache';
 import type { InboxConfig, InboxSettingsInput } from './lib/inboxes';
@@ -519,6 +520,36 @@ export function App() {
 
             {/* Avatar showcase */}
             <AvatarMarquee />
+
+            {/* Bottom prompt: viewers of someone else's link can start their own inbox */}
+            {!user && (
+              <section
+                data-surface="sodium"
+                className="border-t-2 border-[#0A0A0A] px-5 md:px-7 py-8 md:py-10"
+              >
+                <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]/60">
+                      Secret Knock
+                    </p>
+                    <h2 className="mt-1 text-2xl md:text-4xl font-semibold tracking-tight text-[#0A0A0A] balance">
+                      Wanna make yours?
+                    </h2>
+                    <p className="mt-1.5 text-sm md:text-base text-[#0A0A0A]/75 max-w-xl">
+                      Create your own inbox and let your friends write you anonymous notes. It takes
+                      about a minute.
+                    </p>
+                  </div>
+                  <a
+                    href={`${homePath}#signup`}
+                    className="btn-primary shrink-0 justify-center whitespace-nowrap"
+                  >
+                    <span>Make yours</span>
+                    <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                  </a>
+                </div>
+              </section>
+            )}
           </>
         )}
       </main>
