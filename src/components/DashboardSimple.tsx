@@ -251,10 +251,12 @@ export function Dashboard({
   );
 
   const displayOwnerName = myInbox?.displayName || 'You';
+  // The v=2 cache-buster gives freshly copied invite links a new URL so chat apps
+  // re-fetch the link preview instead of reusing an old one.
   const inviteUrl = uid
     ? `${window.location.origin}${window.location.pathname}?box=${uid}&for=${encodeURIComponent(
         displayOwnerName
-      )}#write`
+      )}&v=2#write`
     : null;
 
   const handleCopyInvite = async () => {
