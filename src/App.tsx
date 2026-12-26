@@ -1,15 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
-import {
-  isValidInboxId,
-  readCachedDefaultInboxId,
-  readCachedPublicInbox,
-} from './lib/inboxCache';
+import { isValidInboxId, readCachedPublicInbox } from './lib/inboxCache';
 import type { InboxConfig, InboxSettingsInput } from './lib/inboxes';
 import type { CapsuleNote } from './lib/notes';
 import type { PromptAnswer } from './lib/prompts';
 import { DEFAULT_THEME_ID, type ThemeId } from './lib/themes';
 import { AvatarMarquee } from './components/AvatarMarquee';
+import { HomeLanding } from './components/HomeLanding';
 import { HowItWorks } from './components/HowItWorks';
 import { NoteComposer, type EditingNoteState } from './components/NoteComposer';
 
@@ -166,12 +163,6 @@ export function App() {
   const [scrolled, setScrolled] = useState<boolean>(false);
 
   const [urlBoxId] = useState<string | null>(() => readInitialBoxParam());
-  const [defaultInboxId, setDefaultInboxId] = useState<string | null>(() =>
-    urlBoxId ? null : readCachedDefaultInboxId()
-  );
-  const [defaultInboxIdLoaded, setDefaultInboxIdLoaded] = useState<boolean>(
-    () => Boolean(urlBoxId) || defaultInboxId !== null
-  );
   const [dashboardReady, setDashboardReady] = useState<boolean>(false);
   const [myInbox, setMyInbox] = useState<InboxConfig | null>(null);
   const [myInboxLoaded, setMyInboxLoaded] = useState<boolean>(false);
@@ -280,57 +271,31 @@ export function App() {
     };
   }, []);
 
-  // Resolve the inbox that answers the bare site URL (no ?box= param). This is a public
-  // read, so start it immediately instead of waiting for auth restoration — the first
-  // paint should never show a placeholder person's name.
+  const urlInbox = usePublicInbox(urlBoxId);
+  const writerInbox: InboxConfig | null = urlBoxId ? urlInbox.inbox : null;
+  const writerLoaded = urlBoxId ? urlInbox.loaded : false;
+  const effectiveRecipientName = urlBoxId
+    ? writerInbox?.displayName || readInitialForParam() || ''
+    : '';
+
+  // The base URL is the sign-up home — it never inherits a reader's name.
   useEffect(() => {
     if (urlBoxId) {
-      setDefaultInboxIdLoaded(true);
-      return;
+      document.title = effectiveRecipientName
+        ? `Write a note for ${effectiveRecipientName} · Secret Knock`
+        : 'Secret Knock — write a note';
+    } else if (user) {
+      document.title = 'Secret Knock — your inbox';
+    } else {
+      document.title = 'Secret Knock — collect notes from your friends';
     }
-    let cancelled = false;
-    void (async () => {
-      try {
-        const { getDefaultInboxId } = await loadBackend();
-        const id = await getDefaultInboxId();
-        if (!cancelled) setDefaultInboxId(id);
-      } catch {
-        // Keep any cached default id if the backend can't load.
-      } finally {
-        if (!cancelled) setDefaultInboxIdLoaded(true);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [urlBoxId, refreshToken]);
+  }, [urlBoxId, effectiveRecipientName, user]);
 
-  const urlInbox = usePublicInbox(urlBoxId);
-  const bareInbox = usePublicInbox(urlBoxId || user ? null : defaultInboxId);
-
-  const targetInbox: InboxConfig | null = urlBoxId
-    ? urlInbox.inbox
-    : user
-      ? myInbox
-      : bareInbox.inbox;
-  const targetLoaded = urlBoxId
-    ? urlInbox.loaded
-    : user
-      ? myInboxLoaded
-      : defaultInboxIdLoaded && bareInbox.loaded;
-
-  const effectiveRecipientName = targetInbox?.displayName || readInitialForParam() || '';
-
+  // Theme follows the writer link's inbox, or the signed-in reader's own inbox at home.
+  const themeInbox = writerInbox ?? myInbox;
   useEffect(() => {
-    document.title = effectiveRecipientName
-      ? `Write a note for ${effectiveRecipientName} · Secret Knock`
-      : 'Secret Knock — write a note';
-  }, [effectiveRecipientName]);
-
-  // Theme follows the inbox a writer is looking at
-  useEffect(() => {
-    if (targetInbox) setThemeId(targetInbox.themeId);
-  }, [targetInbox]);
+    if (themeInbox) setThemeId(themeInbox.themeId);
+  }, [themeInbox]);
 
   const handleInboxState = useCallback((inbox: InboxConfig | null, loaded: boolean) => {
     setMyInbox(inbox);
@@ -444,14 +409,33 @@ export function App() {
   const authProvider: 'google' | 'guest' =
     user?.providerData.some((provider) => provider.providerId === 'google.com') ? 'google' : 'guest';
 
-  const targetInboxId = targetInbox?.ownerUid ?? null;
-  const composerDisabledReason = !targetLoaded
+  const targetInboxId = writerInbox?.ownerUid ?? null;
+  const composerDisabledReason = !writerLoaded
     ? null
-    : !targetInbox
-      ? urlBoxId
-        ? 'This link is not active yet. Ask the reader for a fresh invite link.'
-        : 'No inbox is connected to this address yet. Open the reader inbox below to create or restore one.'
+    : !writerInbox
+      ? 'This link is not active yet. Ask the reader for a fresh invite link.'
       : null;
+
+  const dashboardElement = (
+    <Suspense fallback={<DashboardSkeleton />}>
+      <LazyDashboard
+        activeThemeId={themeId}
+        onChangeTheme={setThemeId}
+        onInboxState={handleInboxState}
+        readerKey={readerKey}
+        user={user}
+        authReady={authReady}
+        refreshToken={refreshToken}
+        onEditNote={handleEditNote}
+        onCreateInbox={handleCreateInbox}
+        onRestoreKey={handleRestoreKey}
+        onGoogleSignIn={handleGoogleSignIn}
+        onForgetBrowser={handleForgetBrowser}
+        authProvider={authProvider}
+        userEmail={user?.email ?? null}
+      />
+    </Suspense>
+  );
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -471,17 +455,19 @@ export function App() {
             <span>Secret Knock</span>
           </a>
 
-          <nav
-            aria-label="Primary"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#0A0A0A]"
-          >
-            <a href="#write" className="u-anim whitespace-nowrap shrink-0">
-              Write a note
-            </a>
-            <a href="#dashboard" className="u-anim whitespace-nowrap shrink-0">
-              My inbox
-            </a>
-          </nav>
+          {urlBoxId && (
+            <nav
+              aria-label="Primary"
+              className="hidden md:flex items-center gap-7 text-sm font-medium text-[#0A0A0A]"
+            >
+              <a href="#write" className="u-anim whitespace-nowrap shrink-0">
+                Write a note
+              </a>
+              <a href="#dashboard" className="u-anim whitespace-nowrap shrink-0">
+                My inbox
+              </a>
+            </nav>
+          )}
 
           <div className="flex items-center shrink-0">
             {restoringKey ? (
@@ -492,9 +478,13 @@ export function App() {
               <a href="#dashboard" className="btn-secondary btn-sm whitespace-nowrap shrink-0">
                 My inbox
               </a>
-            ) : (
+            ) : urlBoxId ? (
               <a href="#dashboard" className="btn-primary btn-sm whitespace-nowrap shrink-0">
                 <span>Reader access</span>
+              </a>
+            ) : (
+              <a href="#signup" className="btn-primary btn-sm whitespace-nowrap shrink-0">
+                <span>Sign up</span>
               </a>
             )}
           </div>
@@ -517,46 +507,41 @@ export function App() {
           </div>
         )}
 
-        {/* Writer studio first: the message box is the first thing on the page */}
-        <NoteComposer
-          targetInboxId={targetInboxId}
-          recipientName={effectiveRecipientName}
-          prompts={targetInbox?.prompts ?? []}
-          disabledReason={composerDisabledReason}
-          targetLoaded={targetLoaded}
-          editing={editing}
-          onCancelEdit={() => setEditing(null)}
-          onSaved={handleSaved}
-        />
-
-        {/* Three-step orientation strip */}
-        <HowItWorks />
-
-        {/* Avatar showcase */}
-        <AvatarMarquee />
-
-        {/* Private reader inbox dashboard — code-split and loaded after first paint */}
-        {dashboardReady ? (
-          <Suspense fallback={<DashboardSkeleton />}>
-            <LazyDashboard
+        {!urlBoxId ? (
+          user ? (
+            dashboardElement
+          ) : (
+            <HomeLanding
               activeThemeId={themeId}
               onChangeTheme={setThemeId}
-              onInboxState={handleInboxState}
-              readerKey={readerKey}
-              user={user}
-              authReady={authReady}
-              refreshToken={refreshToken}
-              onEditNote={handleEditNote}
               onCreateInbox={handleCreateInbox}
-              onRestoreKey={handleRestoreKey}
+              onRestoreWithKey={handleRestoreKey}
               onGoogleSignIn={handleGoogleSignIn}
-              onForgetBrowser={handleForgetBrowser}
-              authProvider={authProvider}
-              userEmail={user?.email ?? null}
             />
-          </Suspense>
+          )
         ) : (
-          <DashboardSkeleton />
+          <>
+            {/* Writer studio first: the message box is the first thing on the page */}
+            <NoteComposer
+              targetInboxId={targetInboxId}
+              recipientName={effectiveRecipientName}
+              prompts={writerInbox?.prompts ?? []}
+              disabledReason={composerDisabledReason}
+              targetLoaded={writerLoaded}
+              editing={editing}
+              onCancelEdit={() => setEditing(null)}
+              onSaved={handleSaved}
+            />
+
+            {/* One-line orientation strip */}
+            <HowItWorks />
+
+            {/* Avatar showcase */}
+            <AvatarMarquee />
+
+            {/* Private reader inbox dashboard — code-split and loaded after first paint */}
+            {dashboardReady ? dashboardElement : <DashboardSkeleton />}
+          </>
         )}
       </main>
 
@@ -574,14 +559,18 @@ export function App() {
             <span>Instant notes · every message opens as soon as it’s sent</span>
           </div>
           <nav className="flex flex-wrap items-center gap-5" aria-label="Footer">
-            <a href="#how" className="u-anim">
-              How it works
-            </a>
-            <a href="#write" className="u-anim">
-              Write a note
-            </a>
-            <a href="#dashboard" className="u-anim">
-              My inbox
+            {urlBoxId && (
+              <>
+                <a href="#how" className="u-anim">
+                  How it works
+                </a>
+                <a href="#write" className="u-anim">
+                  Write a note
+                </a>
+              </>
+            )}
+            <a href={urlBoxId || user ? '#dashboard' : '#signup'} className="u-anim">
+              {urlBoxId || user ? 'My inbox' : 'Sign up'}
             </a>
           </nav>
         </div>

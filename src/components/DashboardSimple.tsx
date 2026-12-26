@@ -3,9 +3,7 @@ import { type User } from 'firebase/auth';
 import { Check, Copy, Download, Lock, LockOpen, RefreshCw, Share2, X } from 'lucide-react';
 import { isPermissionDenied } from '../lib/firebase';
 import {
-  claimDefaultInbox,
   createMyInbox,
-  getDefaultInboxId,
   getPublicInbox,
   updateMyInbox,
   type InboxConfig,
@@ -69,7 +67,6 @@ export function Dashboard({
   const [savingSettings, setSavingSettings] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [defaultInboxId, setDefaultInboxId] = useState<string | null>(null);
 
   const [notes, setNotes] = useState<CapsuleNote[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
@@ -146,19 +143,6 @@ export function Dashboard({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, uid, onInboxState, refreshToken]);
-
-  useEffect(() => {
-    if (!authReady) return;
-    let cancelled = false;
-    getDefaultInboxId()
-      .then((id) => {
-        if (!cancelled) setDefaultInboxId(id);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [authReady, refreshToken]);
 
   // Inboxes created by earlier builds may still be on a timed mode; move them to instant
   // so the rules accept instant notes for this link.
@@ -300,11 +284,6 @@ export function Dashboard({
     } finally {
       setSavingSettings(false);
     }
-  };
-
-  const handleClaimDefault = async () => {
-    await claimDefaultInbox();
-    setDefaultInboxId(uid);
   };
 
   const handleCreateMissingInbox = async () => {
@@ -677,8 +656,6 @@ export function Dashboard({
                 onPatch={handlePatchInbox}
                 onCopyInvite={() => void handleCopyInvite()}
                 copied={copiedLink}
-                defaultInboxId={defaultInboxId}
-                onClaimDefault={handleClaimDefault}
               />
             </div>
 

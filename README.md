@@ -24,8 +24,10 @@ fields (`relationship: "friend"`, `slapCount: 0`, `slapIntensity: 3`, `iqEstimat
 
 ## Reader controls
 
-- **Link settings** — name on the link, theme, questions & polls, copy invite link, claim the bare
-  site URL. There is **no countdown / timer control** in this build.
+- **Base URL** — the bare site URL is the reader sign-up home (create or restore an inbox); it
+  never shows a reader's name. Writer links carry `?box=<uid>&for=<name>` and show that name.
+- **Link settings** — name on the link, theme, questions & polls, copy invite link. There is
+  **no countdown / timer control** in this build.
 - **Instant only** — every inbox is written with `timerMode: "instant"`. Notes are created with an
   `unlockAt` a minute in the past, so Firestore opens them immediately; the rules reject notes
   dated in the future for an instant inbox. Inboxes carried over from earlier builds are moved to
@@ -104,15 +106,16 @@ disappears when it stops. Seed the emulator through its admin API; never reuse r
 
 ```
 src/
-  App.tsx                     page composition (composer → how it works → avatars → dashboard)
+  App.tsx                     page composition (home/sign-up, or writer link + dashboard)
   components/
+    HomeLanding.tsx           base-URL sign-up home (no personal name)
     NoteComposer.tsx          message + category/randomize avatar + optional reader questions
     DashboardSimple.tsx       reader inbox (key panel, link settings, notes, note dialog)
-    LinkSettings.tsx          name / theme / questions & polls / invite link / bare URL
+    LinkSettings.tsx          name / theme / questions & polls / invite link
     InboxSetupFields.tsx      shared create-form fields (name, theme)
     PromptBuilder.tsx         reader's poll & question editor
     ReaderAccess.tsx          create/restore inbox (Google or guest key)
-    HowItWorks.tsx            three-step explainer (message → avatar → instant)
+    HowItWorks.tsx            one-line flow strip (write → roll → send)
     AvatarMarquee.tsx         decorative strip of every avatar
     PixelAvatarCanvas.tsx     pixel-avatar renderer
     KeyPanel.tsx / CelebrateSend.tsx / ErrorBoundary.tsx
