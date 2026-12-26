@@ -379,6 +379,14 @@ export function App() {
     user?.providerData.some((provider) => provider.providerId === 'google.com') ? 'google' : 'guest';
 
   const homePath = window.location.pathname || '/';
+  // The wordmark and the Reader access / My inbox / Sign up button share one destination.
+  const readerEntryHref = urlBoxId
+    ? user
+      ? homePath
+      : `${homePath}#signup`
+    : user
+      ? '#dashboard'
+      : '#signup';
   const targetInboxId = writerInbox?.ownerUid ?? null;
   const composerDisabledReason = !writerLoaded
     ? null
@@ -418,7 +426,7 @@ export function App() {
       >
         <div className="max-w-[1440px] mx-auto h-full flex items-center justify-between gap-6">
           <a
-            href="#top"
+            href={readerEntryHref}
             className="group inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 text-xl font-bold tracking-tight text-[#0A0A0A]"
           >
             <PixelLogo className="w-7 h-auto transition-transform duration-200 group-hover:rotate-[-8deg] group-hover:scale-110" />
@@ -446,20 +454,17 @@ export function App() {
               </span>
             ) : user ? (
               <a
-                href={urlBoxId ? homePath : '#dashboard'}
+                href={readerEntryHref}
                 className="btn-secondary btn-sm whitespace-nowrap shrink-0"
               >
                 My inbox
               </a>
             ) : urlBoxId ? (
-              <a
-                href={`${homePath}#signup`}
-                className="btn-primary btn-sm whitespace-nowrap shrink-0"
-              >
+              <a href={readerEntryHref} className="btn-primary btn-sm whitespace-nowrap shrink-0">
                 <span>Reader access</span>
               </a>
             ) : (
-              <a href="#signup" className="btn-primary btn-sm whitespace-nowrap shrink-0">
+              <a href={readerEntryHref} className="btn-primary btn-sm whitespace-nowrap shrink-0">
                 <span>Sign up</span>
               </a>
             )}
@@ -542,10 +547,7 @@ export function App() {
                 </a>
               </>
             )}
-            <a
-              href={urlBoxId ? homePath : user ? '#dashboard' : '#signup'}
-              className="u-anim"
-            >
+            <a href={readerEntryHref} className="u-anim">
               {urlBoxId ? (user ? 'My inbox' : 'Reader access') : user ? 'My inbox' : 'Sign up'}
             </a>
           </nav>
