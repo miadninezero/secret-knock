@@ -163,7 +163,6 @@ export function App() {
   const [scrolled, setScrolled] = useState<boolean>(false);
 
   const [urlBoxId] = useState<string | null>(() => readInitialBoxParam());
-  const [dashboardReady, setDashboardReady] = useState<boolean>(false);
   const [myInbox, setMyInbox] = useState<InboxConfig | null>(null);
   const [myInboxLoaded, setMyInboxLoaded] = useState<boolean>(false);
   const [themeId, setThemeId] = useState<ThemeId>(DEFAULT_THEME_ID);
@@ -376,39 +375,10 @@ export function App() {
     []
   );
 
-  // Defer the reader dashboard chunk briefly after first paint (or immediately if someone
-  // heads for the inbox), so the writer view isn't held back by the reader bundle.
-  useEffect(() => {
-    if (dashboardReady) return;
-    let cancelled = false;
-    const wake = () => {
-      if (!cancelled) setDashboardReady(true);
-    };
-    if (window.location.hash === '#dashboard') {
-      wake();
-      return;
-    }
-    const timer = window.setTimeout(wake, 800);
-    const onClick = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest?.('a[href="#dashboard"]')) wake();
-    };
-    const onHash = () => {
-      if (window.location.hash === '#dashboard') wake();
-    };
-    document.addEventListener('click', onClick, true);
-    window.addEventListener('hashchange', onHash);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      document.removeEventListener('click', onClick, true);
-      window.removeEventListener('hashchange', onHash);
-    };
-  }, [dashboardReady]);
-
   const authProvider: 'google' | 'guest' =
     user?.providerData.some((provider) => provider.providerId === 'google.com') ? 'google' : 'guest';
 
+  const homePath = window.location.pathname || '/';
   const targetInboxId = writerInbox?.ownerUid ?? null;
   const composerDisabledReason = !writerLoaded
     ? null
@@ -463,8 +433,8 @@ export function App() {
               <a href="#write" className="u-anim whitespace-nowrap shrink-0">
                 Write a note
               </a>
-              <a href="#dashboard" className="u-anim whitespace-nowrap shrink-0">
-                My inbox
+              <a href="#how" className="u-anim whitespace-nowrap shrink-0">
+                How it works
               </a>
             </nav>
           )}
@@ -475,11 +445,17 @@ export function App() {
                 Restoring key…
               </span>
             ) : user ? (
-              <a href="#dashboard" className="btn-secondary btn-sm whitespace-nowrap shrink-0">
+              <a
+                href={urlBoxId ? homePath : '#dashboard'}
+                className="btn-secondary btn-sm whitespace-nowrap shrink-0"
+              >
                 My inbox
               </a>
             ) : urlBoxId ? (
-              <a href="#dashboard" className="btn-primary btn-sm whitespace-nowrap shrink-0">
+              <a
+                href={`${homePath}#signup`}
+                className="btn-primary btn-sm whitespace-nowrap shrink-0"
+              >
                 <span>Reader access</span>
               </a>
             ) : (
@@ -538,9 +514,6 @@ export function App() {
 
             {/* Avatar showcase */}
             <AvatarMarquee />
-
-            {/* Private reader inbox dashboard — code-split and loaded after first paint */}
-            {dashboardReady ? dashboardElement : <DashboardSkeleton />}
           </>
         )}
       </main>
@@ -569,8 +542,11 @@ export function App() {
                 </a>
               </>
             )}
-            <a href={urlBoxId || user ? '#dashboard' : '#signup'} className="u-anim">
-              {urlBoxId || user ? 'My inbox' : 'Sign up'}
+            <a
+              href={urlBoxId ? homePath : user ? '#dashboard' : '#signup'}
+              className="u-anim"
+            >
+              {urlBoxId ? (user ? 'My inbox' : 'Reader access') : user ? 'My inbox' : 'Sign up'}
             </a>
           </nav>
         </div>
