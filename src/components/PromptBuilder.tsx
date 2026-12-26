@@ -13,7 +13,6 @@ import {
 
 interface PromptBuilderProps {
   prompts: PromptDef[];
-  saving: boolean;
   onSave: (prompts: PromptDef[]) => Promise<void>;
 }
 
@@ -23,7 +22,7 @@ const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
  * Reader-facing builder for the questions every writer sees under the composer.
  * Polls have 2–6 options; written questions accept a short answer.
  */
-export function PromptBuilder({ prompts, saving, onSave }: PromptBuilderProps) {
+export function PromptBuilder({ prompts, onSave }: PromptBuilderProps) {
   const [editing, setEditing] = useState<PromptDef | null>(null);
   const [isNew, setIsNew] = useState<boolean>(false);
   const [question, setQuestion] = useState<string>('');
@@ -34,7 +33,7 @@ export function PromptBuilder({ prompts, saving, onSave }: PromptBuilderProps) {
   const [busy, setBusy] = useState<boolean>(false);
 
   const atLimit = prompts.length >= MAX_PROMPTS;
-  const disabled = saving || busy;
+  const disabled = busy;
 
   const startNew = (nextKind: PromptKind) => {
     setEditing({ id: makePromptId(), kind: nextKind, question: '', options: [], required: true });
@@ -390,7 +389,7 @@ export function PromptBuilder({ prompts, saving, onSave }: PromptBuilderProps) {
               </button>
               <button type="button" disabled={disabled} onClick={() => void handleSave()} className="btn-primary btn-sm">
                 <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{busy || saving ? 'Saving…' : 'Save prompt'}</span>
+                <span>{busy ? 'Saving…' : 'Save prompt'}</span>
               </button>
             </div>
           </div>

@@ -63,7 +63,6 @@ export function Dashboard({
 
   const [myInbox, setMyInbox] = useState<InboxConfig | null>(null);
   const [inboxLoading, setInboxLoading] = useState<boolean>(false);
-  const [savingSettings, setSavingSettings] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -76,6 +75,7 @@ export function Dashboard({
   const [notesRefresh, setNotesRefresh] = useState<number>(0);
   const inboxLoadSeq = useRef(0);
   const inboxRef = useRef<InboxConfig | null>(null);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   // Cached body reads so opening a note is instant after the background prefetch lands.
   const secretCacheRef = useRef<Map<string, Promise<CapsuleSecretDoc | null>>>(new Map());
   const secretValueRef = useRef<Map<string, CapsuleSecretDoc | null>>(new Map());
@@ -268,25 +268,43 @@ export function Dashboard({
     }
   };
 
-  const handlePatchInbox = async (updates: {
+  // Optimistic: apply the change to the UI immediately and persist it in the background.
+  // Writes are queued so rapid edits land in order; a failed write rolls back if it is still
+  // the latest change and surfaces the error in the dashboard banner.
+  const handlePatchInbox = (updates: {
     displayName?: string;
     themeId?: ThemeId;
     prompts?: InboxConfig['prompts'];
-  }) => {
-    setSavingSettings(true);
+  }): Promise<void> => {
+    const current = inboxRef.current;
+    if (!current) return Promise.resolve();
     setLoadError(null);
-    try {
-      const updated = await updateMyInbox(updates);
-      inboxLoadSeq.current++;
-      inboxRef.current = updated;
-      setMyInbox(updated);
-      onInboxState(updated, true);
-      if (updates.themeId) onChangeTheme(updated.themeId);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Could not save that change.');
-    } finally {
-      setSavingSettings(false);
-    }
+    const optimistic: InboxConfig = {
+      ...current,
+      ...(updates.displayName !== undefined ? { displayName: updates.displayName } : {}),
+      ...(updates.themeId !== undefined ? { themeId: updates.themeId } : {}),
+      ...(updates.prompts !== undefined ? { prompts: updates.prompts } : {}),
+    };
+    inboxRef.current = optimistic;
+    setMyInbox(optimistic);
+    onInboxState(optimistic, true);
+    if (updates.themeId) onChangeTheme(updates.themeId);
+
+    const persist = async () => {
+      try {
+        await updateMyInbox(updates);
+      } catch (err) {
+        if (inboxRef.current === optimistic) {
+          inboxRef.current = current;
+          setMyInbox(current);
+          onInboxState(current, true);
+          if (updates.themeId) onChangeTheme(current.themeId);
+        }
+        setLoadError(err instanceof Error ? err.message : 'Could not save that change.');
+      }
+    };
+    saveQueueRef.current = saveQueueRef.current.then(persist, persist);
+    return Promise.resolve();
   };
 
   const handleCreateMissingInbox = async () => {
@@ -653,7 +671,6 @@ export function Dashboard({
 
               <LinkSettings
                 inbox={myInbox}
-                saving={savingSettings}
                 onPatch={handlePatchInbox}
                 onCopyInvite={() => void handleCopyInvite()}
                 copied={copiedLink}

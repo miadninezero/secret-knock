@@ -14,7 +14,6 @@ interface LinkPatch {
 
 interface LinkSettingsProps {
   inbox: InboxConfig;
-  saving: boolean;
   onPatch: (updates: LinkPatch) => Promise<void>;
   onCopyInvite: () => void;
   copied: boolean;
@@ -50,7 +49,6 @@ function Row({
 /** Everything the reader can customise about their link: name, theme and questions. */
 export function LinkSettings({
   inbox,
-  saving,
   onPatch,
   onCopyInvite,
   copied,
@@ -94,7 +92,6 @@ export function LinkSettings({
           type="text"
           maxLength={MAX_RECIPIENT_NAME}
           value={nameDraft}
-          disabled={saving}
           onChange={(e) => setNameDraft(e.target.value)}
           onBlur={saveName}
           onKeyDown={(e) => {
@@ -119,8 +116,7 @@ export function LinkSettings({
               <button
                 key={t.id}
                 type="button"
-                disabled={saving}
-                aria-pressed={selected}
+                      aria-pressed={selected}
                 onClick={() => void onPatch({ themeId: t.id })}
                 className="h-9 px-2.5 border border-[#0A0A0A] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 style={{
@@ -147,7 +143,6 @@ export function LinkSettings({
       >
         <PromptBuilder
           prompts={inbox.prompts}
-          saving={saving}
           onSave={async (next) => {
             await onPatch({ prompts: next });
           }}
