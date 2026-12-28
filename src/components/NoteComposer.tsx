@@ -486,36 +486,13 @@ export function NoteComposer({
             Loading this page…
           </div>
         ) : disabledReason ? (
-          <div className="pt-8 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
-            <div className="pop-card p-6 md:p-8">
-              <span className="inline-block px-2.5 py-1 border border-[#0A0A0A] bg-[#FF5A5A] text-[11px] font-bold uppercase tracking-wide text-[#0A0A0A]">
-                Nothing to write on yet
-              </span>
-              <h3 className="mt-4 text-2xl font-semibold tracking-tight text-[#0A0A0A]">
-                This page isn’t taking notes right now.
+          <div className="pt-8">
+            <div className="pop-card p-6 md:p-8 max-w-2xl">
+              <h3 className="text-2xl md:text-3xl font-semibold tracking-tight text-[#0A0A0A]">
+                The owner of this link isn’t taking notes right now.
               </h3>
-              <p className="text-sm md:text-base text-[#0A0A0A]/75 mt-2 max-w-xl">
-                {disabledReason}
-              </p>
-              <div className="flex flex-wrap items-center gap-3 mt-5">
-                <a href="#how" className="btn-primary btn-sm">
-                  <span>See how it works</span>
-                </a>
-              </div>
-            </div>
-            <div className="border-2 border-dashed border-[#0A0A0A]/40 bg-[#FFFFFF]/70 p-6 md:p-8">
-              <h4 className="text-sm font-bold uppercase tracking-[0.12em] text-[#0A0A0A]/70">
-                Writing for someone?
-              </h4>
-              <p className="mt-2 text-sm text-[#0A0A0A]/75 leading-relaxed">
-                Open the invite link they sent you. A working link ends with{' '}
-                <code className="px-1 py-0.5 border border-[#0A0A0A]/30 bg-[#FFFFFF] text-xs">
-                  ?box=…
-                </code>{'. It connects your note to their inbox automatically.'}
-              </p>
-              <p className="mt-3 text-sm text-[#0A0A0A]/75 leading-relaxed">
-                No link yet? Ask them to open <strong>My inbox</strong> and hit{' '}
-                <strong>Copy invite link</strong>.
+              <p className="text-sm md:text-base text-[#0A0A0A]/75 mt-2">
+                Check back later.
               </p>
             </div>
           </div>
