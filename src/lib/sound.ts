@@ -74,6 +74,21 @@ function chime(ctx: AudioContext, at: number, freq: number, dur: number, volume:
   osc.stop(at + dur + 0.03);
 }
 
+/**
+ * Subtle haptic feedback for phones that support the Vibration API. It follows the same
+ * preference as sound, so someone who keeps the site silent is not buzzed unexpectedly.
+ */
+export function buzz(pattern: number | number[] = 8): void {
+  if (!isSoundEnabled()) return;
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // Vibration is an optional enhancement.
+  }
+}
+
 export function playSound(kind: SoundKind): void {
   if (!isSoundEnabled()) return;
   const ctx = getAudioContext();

@@ -16,7 +16,7 @@ export function HowItWorks() {
       <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
         <h2
           id="how-title"
-          className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]/55"
+          className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]/70"
         >
           How it works
         </h2>

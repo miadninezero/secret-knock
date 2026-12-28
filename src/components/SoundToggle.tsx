@@ -24,8 +24,8 @@ export function SoundToggle() {
       type="button"
       onClick={toggle}
       aria-pressed={enabled}
-      aria-label={enabled ? 'Turn sound off' : 'Turn sound on'}
-      title={enabled ? 'Sound on' : 'Sound off'}
+      aria-label={enabled ? 'Turn sound and haptics off' : 'Turn sound and haptics on'}
+      title={enabled ? 'Sound and haptics on' : 'Sound and haptics off'}
       className="inline-flex h-9 w-9 shrink-0 items-center justify-center border border-[#0A0A0A] bg-[#FFFFFF] text-[#0A0A0A] hover:bg-[#F4F4F5] cursor-pointer"
     >
       {enabled ? (

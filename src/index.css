@@ -4,7 +4,7 @@
   --sodium: #F3ACF0;
   --ink: #0A0A0A;
   --paper: #FFFFFF;
-  --blue: #2370E8;
+  --blue: #1E63D6;
   --pink: #D873B3;
   --green: #2BA676;
   --lavender: #A98BF7;
@@ -1002,6 +1002,53 @@ a:hover > .arrow-nudge {
   animation: new-note-pop 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes avatar-bounce {
+  0% {
+    transform: translateY(0) scaleY(1);
+  }
+  30% {
+    transform: translateY(-12%) scaleY(1.06);
+  }
+  55% {
+    transform: translateY(0) scaleY(0.92);
+  }
+  75% {
+    transform: translateY(-4%) scaleY(1);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.avatar-bounce {
+  transform-origin: center bottom;
+  animation: avatar-bounce 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes avatar-wave {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(-7deg) translateY(-3%);
+  }
+  40% {
+    transform: rotate(6deg);
+  }
+  60% {
+    transform: rotate(-4deg);
+  }
+  80% {
+    transform: rotate(2deg);
+  }
+}
+
+.avatar-wave {
+  transform-origin: center bottom;
+  animation: avatar-wave 620ms ease-in-out both;
+}
+
 @media (max-width: 359px) {
   .wordmark-text {
     display: none;
@@ -1019,6 +1066,8 @@ a:hover > .arrow-nudge {
   .marquee-track,
   .slot-reel,
   .avatar-blink,
+  .avatar-bounce,
+  .avatar-wave,
   .new-note-pop {
     animation: none !important;
   }

@@ -150,21 +150,24 @@ export function PromptBuilder({ prompts, onSave }: PromptBuilderProps) {
           <Plus className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Add question</span>
         </button>
-        <span className="text-xs font-medium text-[#0A0A0A]/60 tnum">
+        <span className="text-xs font-medium text-[#0A0A0A]/70 tnum">
           {prompts.length}/{MAX_PROMPTS}
         </span>
       </div>
 
       {atLimit && !editing && (
-        <p className="text-xs text-[#0A0A0A]/60">
+        <p className="text-xs text-[#0A0A0A]/70">
           That’s the limit for one link. Remove a question to add another.
         </p>
       )}
 
       {prompts.length === 0 && !editing && (
-        <div className="border-2 border-dashed border-[#0A0A0A]/35 bg-[#FAFAFA] p-5 text-center">
+        <div className="flex flex-col items-center gap-2.5 border-2 border-dashed border-[#0A0A0A]/35 bg-[#FAFAFA] p-5 text-center">
+          <span className="flex h-11 w-11 items-center justify-center border-2 border-[#0A0A0A] bg-[#F3ACF0] text-[#0A0A0A] shadow-[3px_3px_0_#0A0A0A]">
+            <MessageSquareText className="h-5 w-5" aria-hidden="true" />
+          </span>
           <p className="text-sm font-semibold text-[#0A0A0A]">No questions yet.</p>
-          <p className="mt-1 text-xs text-[#0A0A0A]/65 leading-relaxed">
+          <p className="text-xs leading-relaxed text-[#0A0A0A]/70">
             Add a poll or a short question and every writer who opens your link will see it
             under their note.
           </p>
@@ -302,7 +305,7 @@ export function PromptBuilder({ prompts, onSave }: PromptBuilderProps) {
               }
               className="field h-11 px-3 text-base"
             />
-            <span className="text-[11px] text-[#0A0A0A]/55 text-right tnum">
+            <span className="text-[11px] text-[#0A0A0A]/70 text-right tnum">
               {question.length}/{MAX_PROMPT_QUESTION}
             </span>
           </label>
@@ -354,7 +357,7 @@ export function PromptBuilder({ prompts, onSave }: PromptBuilderProps) {
               </button>
             </div>
           ) : (
-            <p className="text-xs text-[#0A0A0A]/65 leading-relaxed border border-[#0A0A0A]/20 bg-[#F4F4F5] px-3 py-2.5">
+            <p className="text-xs text-[#0A0A0A]/70 leading-relaxed border border-[#0A0A0A]/20 bg-[#F4F4F5] px-3 py-2.5">
               Writers get a short text box (up to 200 characters) for this one.
             </p>
           )}

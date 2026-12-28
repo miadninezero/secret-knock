@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type User } from 'firebase/auth';
-import { Bell, Check, Copy, Download, Lock, LockOpen, RefreshCw, Share2, Sparkles, X } from 'lucide-react';
+import { Bell, Check, Copy, Download, Lock, LockOpen, Pause, RefreshCw, Share2, Sparkles, X } from 'lucide-react';
 import { isPermissionDenied } from '../lib/firebase';
 import {
   createMyInbox,
@@ -15,16 +15,24 @@ import {
   type CapsuleNote,
   type CapsuleSecretDoc,
 } from '../lib/notes';
-import { buildStoryImage, downloadStoryImage } from '../lib/exportStoryPng';
+import {
+  STORY_STYLES,
+  buildStoryImage,
+  downloadStoryImage,
+  type StoryStyle,
+} from '../lib/exportStoryPng';
 import type { PromptAnswer } from '../lib/prompts';
 import { DEFAULT_UNLOCK_MS, formatDateOnly, formatLocalDateTime, formatRemaining } from '../lib/sealTime';
 import type { ThemeId } from '../lib/themes';
-import { playSound } from '../lib/sound';
+import { buzz, playSound } from '../lib/sound';
+import { useModalFocus } from '../lib/useModalFocus';
 import { useNow } from '../lib/useNow';
 import { InboxSetupFields } from './InboxSetupFields';
 import { KeyPanel } from './KeyPanel';
 import { LinkSettings } from './LinkSettings';
 import { PixelAvatarCanvas } from './PixelAvatarCanvas';
+import { PixelMailbox } from './PixelMailbox';
+import { PixelSticker } from './PixelSticker';
 import { ReaderAccess } from './ReaderAccess';
 
 function errMessage(error: unknown, fallback: string): string {
@@ -125,7 +133,16 @@ export function Dashboard({
   const [storyDone, setStoryDone] = useState<boolean>(false);
   const [storyError, setStoryError] = useState<string | null>(null);
   const [canShareStory, setCanShareStory] = useState<boolean>(false);
+  const [storyStyle, setStoryStyle] = useState<StoryStyle>('pink');
+  const [includeAnswers, setIncludeAnswers] = useState<boolean>(true);
+  const [storyPreviewUrl, setStoryPreviewUrl] = useState<string>('');
   const storyJobRef = useRef<Promise<{ blob: Blob; filename: string }> | null>(null);
+  const [avatarAnim, setAvatarAnim] = useState<{ kind: 'none' | 'bounce' | 'wave'; nonce: number }>({
+    kind: 'none',
+    nonce: 0,
+  });
+  const closeSelectedNote = useCallback(() => setSelectedNote(null), []);
+  const dialogRef = useModalFocus<HTMLDivElement>(closeSelectedNote, Boolean(selectedNote));
 
   // Load the signed-in reader's own inbox config
   useEffect(() => {
@@ -468,7 +485,7 @@ export function Dashboard({
     } catch {
       setCanShareStory(false);
     }
-  }, [selectedNote]);
+  }, [selectedNote, storyStyle, includeAnswers]);
 
   // Pre-render the story image as soon as the message body is available, so the download /
   // share buttons act immediately on a tap (native sharing needs a live user gesture).
@@ -484,11 +501,13 @@ export function Dashboard({
     }
     let cancelled = false;
     setStoryError(null);
+    const answersForStory = includeAnswers ? revealedAnswers : [];
     const job = buildStoryImage({
       note: selectedNote,
       body: revealedBody,
-      answers: revealedAnswers,
+      answers: answersForStory,
       recipientName: displayOwnerName,
+      style: storyStyle,
     });
     storyJobRef.current = job;
     job
@@ -505,7 +524,30 @@ export function Dashboard({
     return () => {
       cancelled = true;
     };
-  }, [selectedNote, selectedReadable, revealedBody, revealedAnswers, loadingBody, bodyError, displayOwnerName]);
+  }, [
+    selectedNote,
+    selectedReadable,
+    revealedBody,
+    revealedAnswers,
+    loadingBody,
+    bodyError,
+    displayOwnerName,
+    storyStyle,
+    includeAnswers,
+  ]);
+
+  // Small live thumbnail of the current story style.
+  useEffect(() => {
+    if (!storyBlob) {
+      setStoryPreviewUrl('');
+      return;
+    }
+    const url = URL.createObjectURL(storyBlob);
+    setStoryPreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [storyBlob]);
 
   const ensureStoryImage = async (): Promise<{ blob: Blob; filename: string } | null> => {
     if (!selectedNote || revealedBody === null) return null;
@@ -515,8 +557,9 @@ export function Dashboard({
       job = buildStoryImage({
         note: selectedNote,
         body: revealedBody,
-        answers: revealedAnswers,
+        answers: includeAnswers ? revealedAnswers : [],
         recipientName: displayOwnerName,
+        style: storyStyle,
       });
       storyJobRef.current = job;
     }
@@ -585,20 +628,11 @@ export function Dashboard({
     }
   };
 
-  // Escape closes the note dialog.
-  useEffect(() => {
-    if (!selectedNote) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelectedNote(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [selectedNote]);
-
   const handleOpenCard = (note: CapsuleNote) => {
     const alreadyOpened = openedNoteIdsRef.current.has(note.id);
     setSelectedNote(note);
     setRevealOpen(alreadyOpened);
+    setAvatarAnim({ kind: 'none', nonce: 0 });
     setFreshNoteIds((prev) => {
       if (!prev.has(note.id)) return prev;
       const next = new Set(prev);
@@ -627,7 +661,14 @@ export function Dashboard({
     if (!selectedNote) return;
     openedNoteIdsRef.current.add(selectedNote.id);
     setRevealOpen(true);
+    setAvatarAnim((prev) => ({ kind: 'bounce', nonce: prev.nonce + 1 }));
     playSound('open');
+    buzz(10);
+  };
+
+  const handlePokeAvatar = () => {
+    setAvatarAnim((prev) => ({ kind: 'wave', nonce: prev.nonce + 1 }));
+    buzz(6);
   };
 
   const handleRetryBody = () => {
@@ -735,6 +776,29 @@ export function Dashboard({
                 email={userEmail}
               />
 
+              {myInbox.paused && (
+                <div className="flex flex-col items-start justify-between gap-3 border-2 border-[#0A0A0A] bg-[#FFE17D] p-4 text-[#0A0A0A] shadow-[4px_4px_0_#0A0A0A] sm:flex-row sm:items-center">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center border-2 border-[#0A0A0A] bg-[#FFFFFF]">
+                      <Pause className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold">Your link is paused.</p>
+                      <p className="text-xs text-[#0A0A0A]/70">
+                        Friends see a short “not taking notes” message until you resume.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handlePatchInbox({ paused: false })}
+                    className="btn-primary btn-sm shrink-0"
+                  >
+                    Resume notes
+                  </button>
+                </div>
+              )}
+
               <LinkSettings
                 inbox={myInbox}
                 onPatch={handlePatchInbox}
@@ -789,16 +853,17 @@ export function Dashboard({
                   Loading notes…
                 </div>
               ) : sortedNotes.length === 0 ? (
-                <div className="border-2 border-dashed border-[#0A0A0A]/35 bg-[#FFFFFF]/60 p-8 md:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
+                <div className="border-2 border-dashed border-[#0A0A0A]/35 bg-[#FFFFFF]/60 p-6 md:p-8 flex flex-col sm:flex-row sm:items-center gap-5">
+                  <PixelMailbox className="h-20 w-20 shrink-0 mx-auto sm:mx-0" />
+                  <div className="flex-1 text-center sm:text-left">
                     <p className="text-lg font-semibold tracking-tight text-[#0A0A0A]">
                       No notes yet.
                     </p>
-                    <p className="mt-1 text-sm text-[#0A0A0A]/65 max-w-lg">
+                    <p className="mt-1 text-sm text-[#0A0A0A]/70 max-w-lg">
                       Share your link and the first note will show up here.
                     </p>
                   </div>
-                  <button type="button" onClick={() => void handleCopyInvite()} className="btn-primary btn-sm shrink-0">
+                  <button type="button" onClick={() => void handleCopyInvite()} className="btn-primary btn-sm shrink-0 self-center sm:self-auto">
                     {copiedLink ? (
                       <Check className="w-4 h-4" aria-hidden="true" />
                     ) : (
@@ -820,13 +885,20 @@ export function Dashboard({
                           freshNoteIds.has(note.id) ? 'tile-in' : ''
                         }`}
                       >
-                        <span className="block w-14 h-14 shrink-0 border-2 border-[#0A0A0A] overflow-hidden">
-                          <PixelAvatarCanvas
-                            grid={note.avatarGrid}
-                            bg={note.avatarBg}
-                            label={`${note.displayName} avatar`}
-                            className="w-full h-full block"
-                          />
+                        <span className="relative block w-14 h-14 shrink-0">
+                          <span className="block w-full h-full border-2 border-[#0A0A0A] overflow-hidden">
+                            <PixelAvatarCanvas
+                              grid={note.avatarGrid}
+                              bg={note.avatarBg}
+                              label={`${note.displayName} avatar`}
+                              className="w-full h-full block"
+                            />
+                          </span>
+                          {note.sticker && (
+                            <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center border-2 border-[#0A0A0A] bg-[#FFFFFF] shadow-[2px_2px_0_#0A0A0A]">
+                              <PixelSticker id={note.sticker} className="w-3.5 h-3.5" />
+                            </span>
+                          )}
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center justify-between gap-2">
@@ -840,7 +912,7 @@ export function Dashboard({
                                 </span>
                               )}
                             </span>
-                            <span className="text-[11px] text-[#0A0A0A]/50 shrink-0">
+                            <span className="text-[11px] text-[#0A0A0A]/70 shrink-0">
                               {note.createdAt ? formatDateOnly(note.createdAt.getTime()) : 'Just now'}
                             </span>
                           </span>
@@ -856,7 +928,7 @@ export function Dashboard({
                             )}
                             {isOpen ? 'Ready to read' : `Opens · ${formatDateOnly(note.unlockAtMs)}`}
                           </span>
-                          <span className="mt-2 block text-xs text-[#0A0A0A]/60">
+                          <span className="mt-2 block text-xs text-[#0A0A0A]/70">
                             {isOpen
                               ? 'Open to read the message.'
                               : `Opens ${formatLocalDateTime(note.unlockAtMs)} · ${formatRemaining(note.unlockAtMs - now)} left`}
@@ -878,24 +950,50 @@ export function Dashboard({
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A0A0A]/60"
           role="presentation"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedNote(null);
+            if (e.target === e.currentTarget) closeSelectedNote();
           }}
         >
           <div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="note-dialog-title"
-            className="w-full max-w-[620px] max-h-[88vh] overflow-y-auto border-2 border-[#0A0A0A] bg-[#FFFFFF] shadow-[8px_8px_0_#0A0A0A] pop-in"
+            tabIndex={-1}
+            className="w-full max-w-[620px] max-h-[88vh] overflow-y-auto border-2 border-[#0A0A0A] bg-[#FFFFFF] shadow-[8px_8px_0_#0A0A0A] pop-in focus:outline-none"
           >
             <div className="flex items-center gap-3 p-4 md:p-5 border-b-2 border-[#0A0A0A]">
-              <span className="block w-14 h-14 shrink-0 border-2 border-[#0A0A0A] overflow-hidden">
-                <PixelAvatarCanvas
-                  grid={selectedNote.avatarGrid}
-                  bg={selectedNote.avatarBg}
-                  label={`${selectedNote.displayName} avatar`}
-                  className="w-full h-full block"
-                />
-              </span>
+              <button
+                type="button"
+                onClick={handlePokeAvatar}
+                aria-label="Boop the avatar"
+                title="Boop the avatar"
+                className="relative block w-14 h-14 shrink-0 cursor-pointer focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue)]"
+              >
+                <span className="block w-full h-full border-2 border-[#0A0A0A] overflow-hidden">
+                  <span
+                    key={`${selectedNote.id}-${avatarAnim.nonce}`}
+                    className={`block w-full h-full ${
+                      avatarAnim.kind === 'bounce'
+                        ? 'avatar-bounce'
+                        : avatarAnim.kind === 'wave'
+                          ? 'avatar-wave'
+                          : ''
+                    }`}
+                  >
+                    <PixelAvatarCanvas
+                      grid={selectedNote.avatarGrid}
+                      bg={selectedNote.avatarBg}
+                      label={`${selectedNote.displayName} avatar`}
+                      className="w-full h-full block avatar-blink"
+                    />
+                  </span>
+                </span>
+                {selectedNote.sticker && (
+                  <span className="pointer-events-none absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center border-2 border-[#0A0A0A] bg-[#FFFFFF] shadow-[2px_2px_0_#0A0A0A]">
+                    <PixelSticker id={selectedNote.sticker} className="w-3.5 h-3.5" />
+                  </span>
+                )}
+              </button>
               <div className="min-w-0 flex-1">
                 <h3
                   id="note-dialog-title"
@@ -903,13 +1001,13 @@ export function Dashboard({
                 >
                   {selectedNote.isAnonymous ? 'Anonymous' : selectedNote.displayName}
                 </h3>
-                <p className="text-xs text-[#0A0A0A]/60">
+                <p className="text-xs text-[#0A0A0A]/70">
                   {selectedNote.createdAt ? formatDateOnly(selectedNote.createdAt.getTime()) : 'Just now'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedNote(null)}
+                onClick={closeSelectedNote}
                 aria-label="Close note"
                 className="shrink-0 inline-flex w-9 h-9 items-center justify-center border border-[#0A0A0A] bg-[#FFFFFF] hover:bg-[#F4F4F5] cursor-pointer"
               >
@@ -978,12 +1076,12 @@ export function Dashboard({
                   </div>
                   {revealedAnswers.length > 0 && (
                     <div className="mt-4 flex flex-col gap-3">
-                      <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]/60">
+                      <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]/70">
                         Answers
                       </span>
                       {revealedAnswers.map((answer) => (
                         <div key={answer.id} className="border border-[#0A0A0A] p-3.5">
-                          <div className="text-xs font-semibold text-[#0A0A0A]/60">
+                          <div className="text-xs font-semibold text-[#0A0A0A]/70">
                             {answer.question}
                           </div>
                           <div className="mt-1 text-sm font-medium text-[#0A0A0A] break-words">
@@ -1007,45 +1105,101 @@ export function Dashboard({
               )}
 
               {selectedReadable && revealOpen && revealedBody !== null && !loadingBody && !bodyError && (
-                <div className="mt-5 border-t border-[#0A0A0A]/15 pt-4 flex flex-col gap-2.5">
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleDownloadStory()}
-                      disabled={storyBusy !== null}
-                      className="btn-primary btn-sm justify-center"
-                    >
-                      {storyDone ? (
-                        <Check className="w-4 h-4" aria-hidden="true" />
-                      ) : (
-                        <Download className="w-4 h-4" aria-hidden="true" />
-                      )}
-                      <span>
-                        {storyBusy === 'download'
-                          ? 'Preparing…'
-                          : storyDone
-                            ? 'Story image saved'
-                            : 'Export story image'}
-                      </span>
-                    </button>
-                    {canShareStory && (
-                      <button
-                        type="button"
-                        onClick={() => void handleShareStory()}
-                        disabled={storyBusy !== null}
-                        className="btn-secondary btn-sm justify-center"
-                      >
-                        <Share2 className="w-4 h-4" aria-hidden="true" />
-                        <span>{storyBusy === 'share' ? 'Opening…' : 'Share…'}</span>
-                      </button>
+                <div className="mt-5 border-t border-[#0A0A0A]/15 pt-4">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                    {storyPreviewUrl && (
+                      <img
+                        src={storyPreviewUrl}
+                        alt="Story image preview"
+                        className="h-[128px] w-[72px] shrink-0 self-center border-2 border-[#0A0A0A] object-cover shadow-[4px_4px_0_#0A0A0A] sm:self-start"
+                      />
                     )}
+                    <div className="flex min-w-0 flex-1 flex-col gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          id="story-style-label"
+                          className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#0A0A0A]/70"
+                        >
+                          Style
+                        </span>
+                        <div
+                          role="group"
+                          aria-labelledby="story-style-label"
+                          className="flex flex-wrap gap-1.5"
+                        >
+                          {STORY_STYLES.map((item) => {
+                            const selected = storyStyle === item.id;
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                aria-pressed={selected}
+                                disabled={storyBusy !== null}
+                                onClick={() => setStoryStyle(item.id)}
+                                className={`h-8 cursor-pointer border border-[#0A0A0A] px-2.5 text-xs font-bold disabled:opacity-50 ${
+                                  selected
+                                    ? 'bg-[#0A0A0A] text-[var(--sodium)]'
+                                    : 'bg-[#FFFFFF] text-[#0A0A0A]'
+                                }`}
+                              >
+                                {item.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      {revealedAnswers.length > 0 && (
+                        <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-xs font-semibold text-[#0A0A0A]">
+                          <input
+                            type="checkbox"
+                            checked={includeAnswers}
+                            disabled={storyBusy !== null}
+                            onChange={(e) => setIncludeAnswers(e.target.checked)}
+                            className="h-4 w-4 accent-[#0A0A0A]"
+                          />
+                          <span>Include answers in the image</span>
+                        </label>
+                      )}
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadStory()}
+                          disabled={storyBusy !== null}
+                          className="btn-primary btn-sm justify-center"
+                        >
+                          {storyDone ? (
+                            <Check className="w-4 h-4" aria-hidden="true" />
+                          ) : (
+                            <Download className="w-4 h-4" aria-hidden="true" />
+                          )}
+                          <span>
+                            {storyBusy === 'download'
+                              ? 'Preparing…'
+                              : storyDone
+                                ? 'Story image saved'
+                                : 'Export story image'}
+                          </span>
+                        </button>
+                        {canShareStory && (
+                          <button
+                            type="button"
+                            onClick={() => void handleShareStory()}
+                            disabled={storyBusy !== null}
+                            className="btn-secondary btn-sm justify-center"
+                          >
+                            <Share2 className="w-4 h-4" aria-hidden="true" />
+                            <span>{storyBusy === 'share' ? 'Opening…' : 'Share…'}</span>
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-[#0A0A0A]/70">
+                        1080×1920 PNG · ready for Instagram Stories.
+                      </p>
+                      {storyError && (
+                        <p className="text-[11px] font-semibold text-[#C82828]">{storyError}</p>
+                      )}
+                    </div>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-[#0A0A0A]/55">
-                    1080×1920 PNG · ready for Instagram Stories.
-                  </p>
-                  {storyError && (
-                    <p className="text-[11px] font-semibold text-[#C82828]">{storyError}</p>
-                  )}
                 </div>
               )}
             </div>

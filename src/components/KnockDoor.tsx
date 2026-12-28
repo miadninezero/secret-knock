@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { LockKeyhole, X } from 'lucide-react';
 import type { AvatarBgHex } from '../lib/pixelAvatar';
-import { playSound } from '../lib/sound';
+import { buzz, playSound } from '../lib/sound';
+import { useModalFocus } from '../lib/useModalFocus';
 import { PixelAvatarCanvas } from './PixelAvatarCanvas';
 
 interface KnockDoorProps {
@@ -43,15 +44,9 @@ export function KnockDoor({
   const onSendRef = useRef(onSend);
   onSendRef.current = onSend;
   const openedRef = useRef(false);
-
-  useEffect(() => {
-    doorRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !openedRef.current) onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const dialogRef = useModalFocus<HTMLDivElement>(() => {
+    if (!openedRef.current && !sending) onClose();
+  }, true);
 
   useEffect(() => {
     if (!opened) return;
@@ -66,11 +61,13 @@ export function KnockDoor({
     setKnocks(next);
     playSound('knock');
     if (next >= KNOCKS_NEEDED) {
+      buzz([10, 24, 16]);
       openedRef.current = true;
       setOpened(true);
       playSound('open');
       return;
     }
+    buzz(8);
     if (!prefersReducedMotion()) {
       doorRef.current?.animate(
         [
@@ -103,10 +100,12 @@ export function KnockDoor({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="knock-title"
-        className="relative w-full max-w-md border-2 border-[#0A0A0A] bg-[#FFFFFF] p-5 md:p-7 shadow-[8px_8px_0_#0A0A0A] sheet-in"
+        tabIndex={-1}
+        className="relative w-full max-w-md border-2 border-[#0A0A0A] bg-[#FFFFFF] p-5 md:p-7 shadow-[8px_8px_0_#0A0A0A] sheet-in focus:outline-none"
       >
         <button
           type="button"
@@ -118,7 +117,7 @@ export function KnockDoor({
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
 
-        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]/60">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]/70">
           <LockKeyhole className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Secret Knock</span>
         </div>
@@ -145,6 +144,7 @@ export function KnockDoor({
             <button
               ref={doorRef}
               type="button"
+              data-modal-autofocus
               onClick={knock}
               disabled={opened || sending}
               aria-label={
@@ -188,7 +188,7 @@ export function KnockDoor({
             type="button"
             onClick={onSkip}
             disabled={opened || sending}
-            className="text-xs font-semibold text-[#0A0A0A]/65 underline underline-offset-2 hover:text-[#0A0A0A] disabled:opacity-40 cursor-pointer"
+            className="text-xs font-semibold text-[#0A0A0A]/70 underline underline-offset-2 hover:text-[#0A0A0A] disabled:opacity-40 cursor-pointer"
           >
             Just send it
           </button>

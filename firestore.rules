@@ -230,6 +230,7 @@ service cloud.firestore {
           'slapIntensity',
           'iqEstimate',
           'relationship',
+          'sticker',
           'unlockAt',
           'createdAt',
           'updatedAt'
@@ -252,6 +253,7 @@ service cloud.firestore {
         && (!('slapIntensity' in data) || (data.slapIntensity is int && data.slapIntensity >= 1 && data.slapIntensity <= 10))
         && (!('iqEstimate' in data) || (data.iqEstimate is int && data.iqEstimate >= 1 && data.iqEstimate <= 4))
         && (!('relationship' in data) || isValidRelationship(data.relationship))
+        && (!('sticker' in data) || data.sticker == 'heart' || data.sticker == 'star' || data.sticker == 'sparkle')
         && data.unlockAt is timestamp
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;

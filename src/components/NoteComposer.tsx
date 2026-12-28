@@ -6,21 +6,26 @@ import {
   Shuffle,
   Sparkles,
   Wand2,
+  X,
   Zap,
 } from 'lucide-react';
 import {
   AVATAR_CATEGORIES,
   AVATAR_PRESETS,
+  STICKER_IDS,
+  sanitizeSticker,
   type AccentColor,
   type AvatarCategory,
   type AvatarPreset,
+  type StickerId,
 } from '../lib/pixelAvatar';
 import type { CapsuleNote } from '../lib/notes';
 import { MAX_TEXT_ANSWER, type PromptAnswer, type PromptDef } from '../lib/prompts';
-import { playSound } from '../lib/sound';
+import { buzz, playSound } from '../lib/sound';
 import { CelebrateSend, type SentReceiptData } from './CelebrateSend';
 import { KnockDoor } from './KnockDoor';
 import { PixelAvatarCanvas } from './PixelAvatarCanvas';
+import { PixelSticker, STICKER_LABELS } from './PixelSticker';
 
 const DRAFT_STORAGE_KEY = 'jan01_note_draft_simple_v1';
 const MAX_BODY_LENGTH = 2000;
@@ -33,14 +38,40 @@ const CATEGORY_TABS = AVATAR_CATEGORIES.filter(
 
 const DEFAULT_CATEGORY: PickerCategory = 'cute';
 
-const IDEA_STARTERS: ((name: string) => string)[] = [
-  (name) => `Hey ${name}, I still remember the time we laughed until we could not breathe. Do you?`,
-  (name) => `Dear ${name}, here is a small secret I have been keeping for a while.`,
-  (name) => `Hey ${name}, I have a question you have to answer honestly.`,
-  (name) => `To ${name}, from someone who definitely remembers that one time.`,
-  (name) => `Hey ${name}, you are the only person who would understand this.`,
-  (name) => `Dear ${name}, if you had to describe me in one word, what would it be?`,
-  (name) => `Hey ${name}, this reminded me of you today.`,
+interface IdeaGroup {
+  id: 'memory' | 'question' | 'compliment';
+  label: string;
+  lines: ((name: string) => string)[];
+}
+
+const IDEA_GROUPS: IdeaGroup[] = [
+  {
+    id: 'memory',
+    label: 'A memory',
+    lines: [
+      (name) => `Hey ${name}, I still remember the time we laughed until we could not breathe. Do you?`,
+      (name) => `To ${name}, from someone who definitely remembers that one time.`,
+      (name) => `Hey ${name}, I found something today that reminded me of that day we got lost.`,
+    ],
+  },
+  {
+    id: 'question',
+    label: 'A question',
+    lines: [
+      (name) => `Hey ${name}, I have a question you have to answer honestly.`,
+      (name) => `Dear ${name}, if you had to describe me in one word, what would it be?`,
+      (name) => `Hey ${name}, quick one: what is the first thing you remember about me?`,
+    ],
+  },
+  {
+    id: 'compliment',
+    label: 'A compliment',
+    lines: [
+      (name) => `Hey ${name}, you are the only person who would understand this.`,
+      (name) => `Dear ${name}, here is a small secret I have been keeping for a while: you make things better.`,
+      (name) => `Hey ${name}, this reminded me of you today, and I mean that in the best way.`,
+    ],
+  },
 ];
 
 const ACCENT_BY_CATEGORY: Record<PickerCategory, AccentColor> = {
@@ -71,6 +102,7 @@ interface SavedDraft {
   body?: string;
   category?: string;
   avatarId?: string;
+  sticker?: string;
 }
 
 function loadDraft(): SavedDraft | null {
@@ -121,9 +153,11 @@ export function NoteComposer({
   const [celebration, setCelebration] = useState<SentReceiptData | null>(null);
   const [knockOpen, setKnockOpen] = useState<boolean>(false);
   const [spinning, setSpinning] = useState<boolean>(false);
+  const [sticker, setSticker] = useState<StickerId | null>(null);
+  const [ideaOpen, setIdeaOpen] = useState<boolean>(false);
   const sectionRef = useRef<HTMLElement | null>(null);
   const slotTimerRef = useRef<number | null>(null);
-  const lastIdeaRef = useRef<number>(-1);
+  const lastIdeaRef = useRef<Record<string, number>>({});
 
   useEffect(
     () => () => {
@@ -142,6 +176,7 @@ export function NoteComposer({
     const saved = loadDraft();
     if (!saved) return;
     if (typeof saved.body === 'string') setBody(saved.body.slice(0, MAX_BODY_LENGTH));
+    setSticker(sanitizeSticker(saved.sticker));
     if (isPickerCategory(saved.category)) {
       setCategory(saved.category);
       const savedPreset = AVATAR_PRESETS.find(
@@ -160,14 +195,14 @@ export function NoteComposer({
       try {
         window.localStorage.setItem(
           DRAFT_STORAGE_KEY,
-          JSON.stringify({ body, category, avatarId: preset.id })
+          JSON.stringify({ body, category, avatarId: preset.id, sticker })
         );
       } catch {
         // Storage unavailable — ignore.
       }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [body, category, preset.id, editing]);
+  }, [body, category, preset.id, sticker, editing]);
 
   // Load an existing note into the editor.
   useEffect(() => {
@@ -224,11 +259,12 @@ export function NoteComposer({
     if (reduce || pool.length < 2) {
       setPreset(finalPreset);
       playSound('roll');
+      buzz(5);
       return;
     }
     setSpinning(true);
     let tick = 0;
-    const totalTicks = 9;
+    const totalTicks = 7;
     if (slotTimerRef.current !== null) window.clearInterval(slotTimerRef.current);
     slotTimerRef.current = window.setInterval(() => {
       tick += 1;
@@ -238,19 +274,24 @@ export function NoteComposer({
         setPreset(finalPreset);
         setSpinning(false);
         playSound('roll');
+        buzz(5);
         return;
       }
       const next = pool[(tick * 2 + Math.floor(Math.random() * pool.length)) % pool.length];
       setPreset(next);
-    }, 70);
+    }, 65);
   };
 
-  const giveIdea = () => {
-    let index = Math.floor(Math.random() * IDEA_STARTERS.length);
-    if (index === lastIdeaRef.current) index = (index + 1) % IDEA_STARTERS.length;
-    lastIdeaRef.current = index;
+  const pickIdea = (group: IdeaGroup) => {
+    let index = Math.floor(Math.random() * group.lines.length);
+    const last = lastIdeaRef.current[group.id];
+    if (group.lines.length > 1 && index === last) {
+      index = (index + 1) % group.lines.length;
+    }
+    lastIdeaRef.current[group.id] = index;
     const name = recipientName.trim() || 'there';
-    setBody(IDEA_STARTERS[index](name).slice(0, MAX_BODY_LENGTH));
+    setBody(group.lines[index](name).slice(0, MAX_BODY_LENGTH));
+    setIdeaOpen(false);
     setErrorMsg(null);
     setFieldError(null);
     window.requestAnimationFrame(() => document.getElementById('note-body')?.focus());
@@ -277,6 +318,8 @@ export function NoteComposer({
     }
     setSpinning(false);
     setKnockOpen(false);
+    setSticker(null);
+    setIdeaOpen(false);
     setCelebration(null);
     setBody('');
     setAnswers({});
@@ -303,6 +346,7 @@ export function NoteComposer({
             slapIntensity: editing.note.slapIntensity,
             iqEstimate: editing.note.iqEstimate,
             relationship: editing.note.relationship,
+            sticker: editing.note.sticker ?? null,
           }
         : {
             inboxId: targetInboxId ?? '',
@@ -315,6 +359,7 @@ export function NoteComposer({
             slapIntensity: 3,
             iqEstimate: 3,
             relationship: 'friend' as const,
+            sticker,
           };
       const payload = {
         ...base,
@@ -347,6 +392,9 @@ export function NoteComposer({
         } catch {
           // Ignore.
         }
+        setSticker(null);
+        setIdeaOpen(false);
+        buzz(16);
         onSaved(receipt.noteId, false);
       }
     } catch (err) {
@@ -439,7 +487,7 @@ export function NoteComposer({
                   <span className="inline-flex items-center px-2.5 py-1 border border-[#0A0A0A] bg-[var(--sodium)] text-[11px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]">
                     Anonymous note
                   </span>
-                  <span className="inline-flex items-center px-2.5 py-1 border border-[#0A0A0A]/25 bg-[#FFFFFF]/70 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0A0A0A]/65">
+                  <span className="inline-flex items-center px-2.5 py-1 border border-[#0A0A0A]/25 bg-[#FFFFFF]/70 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0A0A0A]/70">
                     No account needed
                   </span>
                   {!celebration && (
@@ -527,11 +575,11 @@ export function NoteComposer({
                     >
                       Your message
                     </label>
-                    <span className="text-xs font-semibold text-[#0A0A0A]/60 tnum shrink-0">
+                    <span className="text-xs font-semibold text-[#0A0A0A]/70 tnum shrink-0">
                       {body.length} / {MAX_BODY_LENGTH}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs md:text-sm text-[#0A0A0A]/60">
+                  <p className="mt-0.5 text-xs md:text-sm text-[#0A0A0A]/70">
                     It opens as soon as you send it.
                   </p>
                 </div>
@@ -557,15 +605,47 @@ export function NoteComposer({
               )}
               {!editing && body.trim().length === 0 && (
                 <div>
-                  <button
-                    type="button"
-                    onClick={giveIdea}
-                    disabled={submitting}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A0A0A] underline underline-offset-2 hover:text-[#0A0A0A]/70 disabled:opacity-50 cursor-pointer"
-                  >
-                    <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Give me an idea</span>
-                  </button>
+                  {!ideaOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => setIdeaOpen(true)}
+                      disabled={submitting}
+                      aria-expanded={false}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A0A0A] underline underline-offset-2 hover:text-[#0A0A0A]/70 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Give me an idea</span>
+                    </button>
+                  ) : (
+                    <div
+                      className="flex flex-wrap items-center gap-1.5"
+                      role="group"
+                      aria-label="Idea starters"
+                    >
+                      <span className="text-[11px] font-semibold text-[#0A0A0A]/70">
+                        Start with:
+                      </span>
+                      {IDEA_GROUPS.map((group) => (
+                        <button
+                          key={group.id}
+                          type="button"
+                          onClick={() => pickIdea(group)}
+                          disabled={submitting}
+                          className="h-8 px-2.5 border border-[#0A0A0A] bg-[#FFFFFF] text-[11px] font-bold text-[#0A0A0A] hover:bg-[var(--sodium)] disabled:opacity-50 cursor-pointer"
+                        >
+                          {group.label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setIdeaOpen(false)}
+                        aria-label="Hide idea starters"
+                        className="inline-flex h-8 w-8 items-center justify-center border border-[#0A0A0A] bg-[#FFFFFF] hover:bg-[#F4F4F5] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
               <div className="pixel-progress" aria-hidden="true">
@@ -585,17 +665,33 @@ export function NoteComposer({
                 className="pop-card p-5 md:p-6 flex flex-col gap-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                  <div
-                    key={spinning ? 'slot-reel' : `${preset.id}-${preset.grid}`}
-                    className={`${spinning ? 'slot-reel' : 'pop-in'} w-[104px] h-[104px] shrink-0 border-2 border-[#0A0A0A]`}
-                    aria-busy={spinning}
-                  >
-                    <PixelAvatarCanvas
-                      grid={preset.grid}
-                      bg={preset.bg}
-                      label={`${preset.label} avatar`}
-                      className="w-full h-full block avatar-blink"
-                    />
+                  <div className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={randomize}
+                      disabled={spinning || submitting}
+                      aria-label="Tap to roll another avatar"
+                      title="Tap to roll another"
+                      className="relative block h-[104px] w-[104px] border-2 border-[#0A0A0A] cursor-pointer disabled:cursor-default focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue)]"
+                    >
+                      <span
+                        key={spinning ? 'slot-reel' : `${preset.id}-${preset.grid}`}
+                        className={`${spinning ? 'slot-reel' : 'pop-in'} block h-full w-full`}
+                        aria-busy={spinning}
+                      >
+                        <PixelAvatarCanvas
+                          grid={preset.grid}
+                          bg={preset.bg}
+                          label={`${preset.label} avatar`}
+                          className="w-full h-full block avatar-blink"
+                        />
+                      </span>
+                      {sticker && (
+                        <span className="pointer-events-none absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center border-2 border-[#0A0A0A] bg-[#FFFFFF] shadow-[2px_2px_0_#0A0A0A]">
+                          <PixelSticker id={sticker} className="w-4 h-4" />
+                        </span>
+                      )}
+                    </button>
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-3">
@@ -609,8 +705,8 @@ export function NoteComposer({
                         Pick an avatar
                       </h3>
                     </div>
-                    <p className="mt-1 text-xs md:text-sm text-[#0A0A0A]/60">
-                      Choose a category, then roll a random look from it.
+                    <p className="mt-1 text-xs md:text-sm text-[#0A0A0A]/70">
+                      Choose a category, then roll or tap the avatar.
                     </p>
                     <div
                       className="mt-3 flex flex-wrap items-center gap-1.5"
@@ -648,7 +744,7 @@ export function NoteComposer({
                     <Shuffle className={`w-4 h-4 ${spinning ? 'animate-spin' : ''}`} aria-hidden="true" />
                     <span>{spinning ? 'Rolling…' : 'Randomize'}</span>
                   </button>
-                  <span className="text-xs text-[#0A0A0A]/60" aria-live="polite">
+                  <span className="text-xs text-[#0A0A0A]/70" aria-live="polite">
                     {spinning ? (
                       'Rolling a new look…'
                     ) : (
@@ -659,6 +755,46 @@ export function NoteComposer({
                     )}
                   </span>
                 </div>
+                {!editing && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-[#0A0A0A]/20 pt-3">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#0A0A0A]/70">
+                      Sticker
+                    </span>
+                    <button
+                      type="button"
+                      aria-pressed={sticker === null}
+                      onClick={() => setSticker(null)}
+                      className={`h-9 px-2.5 border text-[11px] font-bold cursor-pointer ${
+                        sticker === null
+                          ? 'border-[#0A0A0A] bg-[#0A0A0A] text-[var(--sodium)]'
+                          : 'border-[#0A0A0A] bg-[#FFFFFF] text-[#0A0A0A]'
+                      }`}
+                    >
+                      None
+                    </button>
+                    {STICKER_IDS.map((id) => {
+                      const selected = sticker === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setSticker(selected ? null : id)}
+                          aria-pressed={selected}
+                          aria-label={`${STICKER_LABELS[id]} sticker`}
+                          title={`${STICKER_LABELS[id]} sticker`}
+                          className={`inline-flex h-9 w-9 items-center justify-center border cursor-pointer ${
+                            selected
+                              ? 'border-2 border-[#0A0A0A] bg-[var(--sodium)]'
+                              : 'border-[#0A0A0A] bg-[#FFFFFF]'
+                          }`}
+                        >
+                          <PixelSticker id={id} className="w-5 h-5" />
+                        </button>
+                      );
+                    })}
+                    <span className="text-xs text-[#0A0A0A]/70">Optional</span>
+                  </div>
+                )}
               </section>
             )}
 
@@ -679,7 +815,7 @@ export function NoteComposer({
                     >
                       A few quick questions from {recipientName}
                     </h3>
-                    <p className="mt-0.5 text-xs md:text-sm text-[#0A0A0A]/60">
+                    <p className="mt-0.5 text-xs md:text-sm text-[#0A0A0A]/70">
                       Required ones are marked. The rest are optional.
                     </p>
                   </div>
@@ -709,12 +845,12 @@ export function NoteComposer({
                             className={`px-2 py-0.5 border border-[#0A0A0A] text-[10px] font-bold uppercase tracking-wide ${
                               prompt.required
                                 ? 'bg-[#FFE17D] text-[#0A0A0A]'
-                                : 'bg-[#F4F4F5] text-[#0A0A0A]/65'
+                                : 'bg-[#F4F4F5] text-[#0A0A0A]/70'
                             }`}
                           >
                             {prompt.required ? 'Required' : 'Optional'}
                           </span>
-                          <span className="ml-auto text-[11px] font-semibold text-[#0A0A0A]/45 tnum">
+                          <span className="ml-auto text-[11px] font-semibold text-[#0A0A0A]/70 tnum">
                             {promptIndex + 1}/{prompts.length}
                           </span>
                         </div>
@@ -754,7 +890,7 @@ export function NoteComposer({
                               placeholder="Type your answer…"
                               className="field p-3 text-base resize-y min-h-[72px]"
                             />
-                            <span className="text-[11px] text-[#0A0A0A]/50 text-right tnum">
+                            <span className="text-[11px] text-[#0A0A0A]/70 text-right tnum">
                               {value.length}/{MAX_TEXT_ANSWER}
                             </span>
                           </div>
@@ -803,11 +939,11 @@ export function NoteComposer({
                 type="button"
                 onClick={handleReset}
                 disabled={submitting || Boolean(celebration)}
-                className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#0A0A0A]/65 hover:text-[#0A0A0A] underline underline-offset-2 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#0A0A0A]/70 hover:text-[#0A0A0A] underline underline-offset-2 disabled:opacity-50"
               >
                 {editing ? 'Discard edit' : 'Clear note'}
               </button>
-              <span className="sm:ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A0A0A]/65">
+              <span className="sm:ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A0A0A]/70">
                 <Zap className="w-3.5 h-3.5" aria-hidden="true" />
                 Opens instantly
               </span>

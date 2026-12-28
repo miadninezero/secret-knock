@@ -533,7 +533,7 @@ export function App() {
               >
                 <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]/60">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]/70">
                       Secret Knock
                     </p>
                     <h2 className="mt-1 text-2xl md:text-4xl font-semibold tracking-tight text-[#0A0A0A] balance">

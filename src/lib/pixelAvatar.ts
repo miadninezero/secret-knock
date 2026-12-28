@@ -54,6 +54,33 @@ export const AVATAR_PALETTE: readonly PaletteColor[] = [
   { code: 'f', label: 'Rose', hex: '#FF8FC4' },
 ] as const;
 
+/** Optional pixel stickers the writer can put on an envelope. */
+export const STICKER_IDS = ['heart', 'star', 'sparkle'] as const;
+export type StickerId = (typeof STICKER_IDS)[number];
+
+export function sanitizeSticker(raw: unknown): StickerId | null {
+  const value = String(raw ?? '');
+  return (STICKER_IDS as readonly string[]).includes(value) ? (value as StickerId) : null;
+}
+
+export const STICKER_SPRITES: Record<StickerId, { rows: string[]; color: string; label: string }> = {
+  heart: {
+    label: 'Heart',
+    color: '#FF5A5A',
+    rows: ['0110110', '1111111', '1111111', '0111110', '0011100', '0001000', '0000000'],
+  },
+  star: {
+    label: 'Star',
+    color: '#FFE17D',
+    rows: ['0001000', '0001000', '1111111', '0111110', '0011100', '0110110', '0000000'],
+  },
+  sparkle: {
+    label: 'Sparkle',
+    color: '#7CC7FF',
+    rows: ['0001000', '0011100', '0111110', '1111111', '0111110', '0011100', '0001000'],
+  },
+};
+
 export const PALETTE_HEX_MAP: Record<string, string | null> = Object.fromEntries(
   AVATAR_PALETTE.map((c) => [c.code, c.hex])
 );

@@ -18,8 +18,10 @@ import {
   ACCENT_BY_ID,
   sanitizeAvatarBg,
   sanitizeAvatarGrid,
+  sanitizeSticker,
   type AccentColor,
   type AvatarBgHex,
+  type StickerId,
 } from './pixelAvatar';
 import {
   sanitizePromptAnswers,
@@ -233,6 +235,8 @@ export interface CapsuleNote {
   slapIntensity: number;
   iqEstimate: number;
   relationship: RelationshipType;
+  /** Optional pixel sticker the writer added to the envelope. */
+  sticker: StickerId | null;
   /** Seal time frozen into the note when it was written. Never changes afterwards. */
   unlockAtMs: number;
   createdAt: Date | null;
@@ -260,6 +264,8 @@ export interface NoteDraftInput {
   slapIntensity: number;
   iqEstimate: number;
   relationship: RelationshipType;
+  /** Optional pixel sticker shown on the envelope and in exports. */
+  sticker?: StickerId | null;
   body: string;
   /** Required when the inbox lets each writer pick their own unlock time. */
   unlockAtMs?: number;
@@ -294,6 +300,7 @@ function mapCapsuleDoc(id: string, data: Record<string, unknown>): CapsuleNote {
     slapIntensity: clampSlapIntensity(Number(data.slapIntensity ?? 3)),
     iqEstimate: clampIqEstimate(Number(data.iqEstimate ?? 3)),
     relationship: sanitizeRelationship(data.relationship),
+    sticker: sanitizeSticker(data.sticker),
     unlockAtMs: toDateOrNull(data.unlockAt)?.getTime() ?? DEFAULT_UNLOCK_MS,
     createdAt: toDateOrNull(data.createdAt),
     updatedAt: toDateOrNull(data.updatedAt),
@@ -313,6 +320,8 @@ function sanitizeNoteInput(
   slapIntensity: number;
   iqEstimate: number;
   relationship: RelationshipType;
+  /** Optional pixel sticker shown on the envelope and in exports. */
+  sticker?: StickerId | null;
   body: string;
   charCount: number;
 } {
@@ -349,6 +358,7 @@ function sanitizeNoteInput(
     slapIntensity: clampSlapIntensity(input.slapIntensity),
     iqEstimate: clampIqEstimate(input.iqEstimate),
     relationship: sanitizeRelationship(input.relationship),
+    sticker: sanitizeSticker(input.sticker),
     body: trimmedBody,
     charCount: trimmedBody.length,
   };
@@ -480,6 +490,7 @@ export async function createNoteAtomic(input: NoteDraftInput): Promise<CreatedNo
     slapIntensity: clean.slapIntensity,
     iqEstimate: clean.iqEstimate,
     relationship: clean.relationship,
+    ...(clean.sticker ? { sticker: clean.sticker } : {}),
     unlockAt: new Date(noteUnlockAtMs),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),

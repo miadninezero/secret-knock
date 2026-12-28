@@ -2,8 +2,10 @@ import {
   ACCENT_BY_ID,
   AVATAR_SIZE,
   PALETTE_HEX_MAP,
+  STICKER_SPRITES,
   sanitizeAvatarBg,
   sanitizeAvatarGrid,
+  type StickerId,
 } from './pixelAvatar';
 import type { CapsuleNote } from './notes';
 import type { PromptAnswer } from './prompts';
@@ -42,11 +44,116 @@ const GAP = 22;
 const MIN_MESSAGE_BOX_H = 280;
 const BODY_SIZES = [56, 52, 48, 44, 40, 36, 33, 30, 27, 25, 23, 22] as const;
 
+export type StoryStyle = 'pink' | 'clean' | 'dark';
+
+export const STORY_STYLES: readonly { id: StoryStyle; label: string }[] = [
+  { id: 'pink', label: 'Pink' },
+  { id: 'clean', label: 'Clean' },
+  { id: 'dark', label: 'Dark' },
+] as const;
+
+interface StoryTheme {
+  background: string;
+  confetti: string[];
+  card: string;
+  ink: string;
+  soft: string;
+  shade: string;
+  messageBg: string;
+  answerBg: string;
+  footerBg: string;
+  footerBrand: string;
+  footerMeta: string;
+}
+
+const STORY_THEMES: Record<StoryStyle, StoryTheme> = {
+  pink: {
+    background: '#F3ACF0',
+    confetti: ['#0A0A0A', '#FFFFFF', '#FFE17D', '#2370E8', '#A98BF7', '#22C98A'],
+    card: '#FFFFFF',
+    ink: '#0A0A0A',
+    soft: 'rgba(10,10,10,0.6)',
+    shade: '#0A0A0A',
+    messageBg: '#FFFFFF',
+    answerBg: '#F4F4F5',
+    footerBg: '#0A0A0A',
+    footerBrand: '#F3ACF0',
+    footerMeta: '#F3ACF0',
+  },
+  clean: {
+    background: '#F1EEE6',
+    confetti: ['#0A0A0A', '#2370E8', '#FFE17D', '#FFFFFF', '#A98BF7'],
+    card: '#FFFFFF',
+    ink: '#0A0A0A',
+    soft: 'rgba(10,10,10,0.6)',
+    shade: '#0A0A0A',
+    messageBg: '#FAF8F3',
+    answerBg: '#FAF8F3',
+    footerBg: '#0A0A0A',
+    footerBrand: '#FFFFFF',
+    footerMeta: '#FFFFFF',
+  },
+  dark: {
+    background: '#0B0B0E',
+    confetti: ['#F3ACF0', '#FFE17D', '#2370E8', '#FFFFFF', '#22C98A'],
+    card: '#17171B',
+    ink: '#F5F5F7',
+    soft: 'rgba(245,245,247,0.62)',
+    shade: '#000000',
+    messageBg: '#1F1F24',
+    answerBg: '#1F1F24',
+    footerBg: '#F3ACF0',
+    footerBrand: '#0A0A0A',
+    footerMeta: '#0A0A0A',
+  },
+};
+
 export interface StoryImageOptions {
   note: CapsuleNote;
   body: string;
   answers: PromptAnswer[];
   recipientName: string;
+  style?: StoryStyle;
+}
+
+function drawSticker(
+  ctx: CanvasRenderingContext2D,
+  id: StickerId,
+  x: number,
+  y: number,
+  size: number
+): void {
+  const sprite = STICKER_SPRITES[id];
+  if (!sprite) return;
+  const border = 4;
+  const shadow = 6;
+  // White badge so the sticker reads on both the pink and the dark layouts.
+  ctx.fillStyle = '#0A0A0A';
+  ctx.fillRect(x + shadow, y + shadow, size, size);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(x, y, size, size);
+  ctx.strokeStyle = '#0A0A0A';
+  ctx.lineWidth = border;
+  ctx.strokeRect(x, y, size, size);
+  const inner = size - border * 2 - 12;
+  const cell = inner / 7;
+  const startX = x + border + 6;
+  const startY = y + border + 6;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = sprite.color;
+  sprite.rows.forEach((row, ry) => {
+    row.split('').forEach((value, rx) => {
+      if (value !== '1') return;
+      ctx.fillRect(
+        Math.floor(startX + rx * cell),
+        Math.floor(startY + ry * cell),
+        Math.ceil(cell),
+        Math.ceil(cell)
+      );
+    });
+  });
+  ctx.restore();
 }
 
 function drawPixelAvatar(
@@ -153,43 +260,44 @@ export function storyFilename(options: StoryImageOptions): string {
   return `secret-knock-story-${who}-${date}.png`;
 }
 
-function drawBackground(ctx: CanvasRenderingContext2D): void {
-  ctx.fillStyle = '#F3ACF0';
+function drawBackground(ctx: CanvasRenderingContext2D, theme: StoryTheme): void {
+  ctx.fillStyle = theme.background;
   ctx.fillRect(0, 0, STORY_W, STORY_H);
 
-  const confetti: [number, number, number, string][] = [
+  const confetti: [number, number, number][] = [
     // top strip
-    [34, 54, 24, '#0A0A0A'],
-    [72, 92, 14, '#FFFFFF'],
-    [940, 54, 28, '#FFE17D'],
-    [994, 106, 16, '#0A0A0A'],
-    [1028, 46, 14, '#2370E8'],
-    [70, 156, 14, '#2370E8'],
-    [982, 176, 16, '#FFFFFF'],
-    [902, 132, 12, '#0A0A0A'],
-    [178, 82, 12, '#FFE17D'],
+    [34, 54, 24],
+    [72, 92, 14],
+    [940, 54, 28],
+    [994, 106, 16],
+    [1028, 46, 14],
+    [70, 156, 14],
+    [982, 176, 16],
+    [902, 132, 12],
+    [178, 82, 12],
     // side strips
-    [18, 468, 14, '#0A0A0A'],
-    [28, 760, 10, '#FFFFFF'],
-    [20, 1250, 16, '#A98BF7'],
-    [1044, 560, 14, '#0A0A0A'],
-    [1034, 980, 12, '#FFE17D'],
-    [1040, 1380, 16, '#FFFFFF'],
+    [18, 468, 14],
+    [28, 760, 10],
+    [20, 1250, 16],
+    [1044, 560, 14],
+    [1034, 980, 12],
+    [1040, 1380, 16],
     // bottom strip
-    [30, 1724, 26, '#0A0A0A'],
-    [78, 1782, 14, '#FFFFFF'],
-    [1000, 1704, 28, '#FFE17D'],
-    [958, 1766, 14, '#0A0A0A'],
-    [1040, 1808, 16, '#2370E8'],
-    [52, 1846, 16, '#A98BF7'],
-    [1022, 1870, 14, '#FFFFFF'],
-    [150, 1768, 12, '#22C98A'],
-    [900, 1858, 12, '#22C98A'],
+    [30, 1724, 26],
+    [78, 1782, 14],
+    [1000, 1704, 28],
+    [958, 1766, 14],
+    [1040, 1808, 16],
+    [52, 1846, 16],
+    [1022, 1870, 14],
+    [150, 1768, 12],
+    [900, 1858, 12],
   ];
-  for (const [x, y, size, color] of confetti) {
-    ctx.fillStyle = color;
+  const colors = theme.confetti;
+  confetti.forEach(([x, y, size], index) => {
+    ctx.fillStyle = colors[index % colors.length];
     ctx.fillRect(x, y, size, size);
-  }
+  });
 }
 
 interface AnswerFontConfig {
@@ -306,7 +414,8 @@ function drawAnswers(
   x: number,
   top: number,
   accentBg: string,
-  accentFg: string
+  accentFg: string,
+  theme: StoryTheme
 ): void {
   const cfg = layout.cfg;
   let y = top;
@@ -317,7 +426,7 @@ function drawAnswers(
   const labelW = ctx.measureText(label).width + 34;
   ctx.fillStyle = accentBg;
   ctx.fillRect(x, y, labelW, 40);
-  ctx.strokeStyle = '#0A0A0A';
+  ctx.strokeStyle = theme.ink;
   ctx.lineWidth = 3;
   ctx.strokeRect(x, y, labelW, 40);
   ctx.fillStyle = accentFg;
@@ -327,22 +436,22 @@ function drawAnswers(
 
   layout.items.forEach((item, index) => {
     if (index > 0) y += cfg.gap;
-    ctx.fillStyle = '#F4F4F5';
+    ctx.fillStyle = theme.answerBg;
     ctx.fillRect(x, y, INNER_W, item.height);
-    ctx.strokeStyle = '#0A0A0A';
+    ctx.strokeStyle = theme.ink;
     ctx.lineWidth = 3;
     ctx.strokeRect(x, y, INNER_W, item.height);
 
     let ty = y + cfg.pad;
     ctx.font = cfg.qFont;
-    ctx.fillStyle = 'rgba(10,10,10,0.62)';
+    ctx.fillStyle = theme.soft;
     for (const line of item.qLines) {
       ctx.fillText(line, x + cfg.pad, ty + cfg.qSize * 0.82);
       ty += cfg.qLH;
     }
     ty += 8;
     ctx.font = cfg.aFont;
-    ctx.fillStyle = '#0A0A0A';
+    ctx.fillStyle = theme.ink;
     for (const line of item.aLines) {
       ctx.fillText(line, x + cfg.pad, ty + cfg.aSize * 0.82);
       ty += cfg.aLH;
@@ -353,7 +462,7 @@ function drawAnswers(
   if (layout.hidden > 0) {
     y += 10;
     ctx.font = `600 23px ${FONT_STACK}`;
-    ctx.fillStyle = 'rgba(10,10,10,0.6)';
+    ctx.fillStyle = theme.soft;
     ctx.fillText(
       `+ ${layout.hidden} more answer${layout.hidden === 1 ? '' : 's'} in the inbox`,
       x,
@@ -366,7 +475,8 @@ function drawMessage(
   ctx: CanvasRenderingContext2D,
   body: string,
   boxY: number,
-  boxH: number
+  boxH: number,
+  theme: StoryTheme
 ): void {
   const text = body.trim() || '…';
   const pad = 38;
@@ -407,7 +517,7 @@ function drawMessage(
   }
 
   ctx.font = `600 ${chosenSize}px ${FONT_STACK}`;
-  ctx.fillStyle = '#0A0A0A';
+  ctx.fillStyle = theme.ink;
   ctx.textBaseline = 'alphabetic';
   const totalH = chosenLines.length * lineH;
   const startTop = boxY + pad + Math.max(0, (textH - totalH) / 2);
@@ -428,22 +538,23 @@ export function renderStoryCanvas(options: StoryImageOptions): HTMLCanvasElement
   if (!ctx) return canvas;
 
   const accent = ACCENT_BY_ID[options.note.accentColor] ?? ACCENT_BY_ID.pink;
+  const theme = STORY_THEMES[options.style ?? 'pink'] ?? STORY_THEMES.pink;
   const recipient = options.recipientName.trim() || 'You';
   const dateLabel = storyDate(options.note).toUpperCase();
   const body = options.body.trim();
 
-  drawBackground(ctx);
+  drawBackground(ctx, theme);
 
   // Card shadow + surface
-  ctx.fillStyle = '#0A0A0A';
+  ctx.fillStyle = theme.shade;
   ctx.fillRect(CARD_X + 14, CARD_Y + 14, CARD_W, CARD_H);
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = theme.card;
   ctx.fillRect(CARD_X, CARD_Y, CARD_W, CARD_H);
 
   // Accent band at the top of the card
   ctx.fillStyle = accent.bg;
   ctx.fillRect(CARD_X, CARD_Y, CARD_W, BAND_H);
-  ctx.fillStyle = '#0A0A0A';
+  ctx.fillStyle = theme.ink;
   ctx.fillRect(CARD_X, CARD_Y + BAND_H - 4, CARD_W, 4);
 
   ctx.fillStyle = accent.fg;
@@ -455,15 +566,18 @@ export function renderStoryCanvas(options: StoryImageOptions): HTMLCanvasElement
   ctx.fillText(dateLabel, CARD_X + CARD_W - PAD, CARD_Y + 54);
   ctx.textAlign = 'left';
 
-  // Avatar with a hard pixel shadow
+  // Avatar with a hard pixel shadow. An optional sticker badge sits at its top-right corner.
   const avatarX = INNER_X;
   const avatarY = HEADER_TOP;
-  ctx.fillStyle = '#0A0A0A';
+  ctx.fillStyle = theme.shade;
   ctx.fillRect(avatarX + 8, avatarY + 8, AVATAR_SIZE_PX, AVATAR_SIZE_PX);
   drawPixelAvatar(ctx, options.note.avatarGrid, options.note.avatarBg, avatarX, avatarY, AVATAR_SIZE_PX);
-  ctx.strokeStyle = '#0A0A0A';
+  ctx.strokeStyle = theme.ink;
   ctx.lineWidth = 5;
   ctx.strokeRect(avatarX, avatarY, AVATAR_SIZE_PX, AVATAR_SIZE_PX);
+  if (options.note.sticker) {
+    drawSticker(ctx, options.note.sticker, avatarX + AVATAR_SIZE_PX - 46, avatarY - 14, 58);
+  }
 
   // Sender and recipient block. The avatar belongs to the sender, so "FROM Anonymous"
   // sits next to it; the reader's name goes in a separate TO chip underneath so it is
@@ -472,12 +586,12 @@ export function renderStoryCanvas(options: StoryImageOptions): HTMLCanvasElement
   const metaW = CARD_X + CARD_W - PAD - metaX;
   const senderLabel = options.note.isAnonymous ? 'Anonymous' : options.note.displayName;
 
-  ctx.fillStyle = 'rgba(10,10,10,0.6)';
+  ctx.fillStyle = theme.soft;
   ctx.font = `700 25px ${FONT_STACK}`;
   ctx.fillText('FROM', metaX, avatarY + 28);
 
   const senderSize = fitFontSize(ctx, senderLabel, metaW, 62, 34, 700);
-  ctx.fillStyle = '#0A0A0A';
+  ctx.fillStyle = theme.ink;
   ctx.font = `700 ${senderSize}px ${FONT_STACK}`;
   ctx.fillText(senderLabel, metaX, avatarY + 28 + senderSize + 14, metaW);
 
@@ -489,14 +603,14 @@ export function renderStoryCanvas(options: StoryImageOptions): HTMLCanvasElement
   const chipY = avatarY + AVATAR_SIZE_PX - chipH - 8;
   ctx.fillStyle = accent.bg;
   ctx.fillRect(metaX, chipY, chipW, chipH);
-  ctx.strokeStyle = '#0A0A0A';
+  ctx.strokeStyle = theme.ink;
   ctx.lineWidth = 4;
   ctx.strokeRect(metaX, chipY, chipW, chipH);
   ctx.fillStyle = accent.fg;
   ctx.fillText(toText, metaX + 18, chipY + chipH / 2 + toSize * 0.35, chipW - 36);
 
   // Divider
-  ctx.strokeStyle = '#0A0A0A';
+  ctx.strokeStyle = theme.ink;
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(INNER_X, DIVIDER_Y);
@@ -513,41 +627,42 @@ export function renderStoryCanvas(options: StoryImageOptions): HTMLCanvasElement
   );
 
   // Message box
-  ctx.fillStyle = '#0A0A0A';
+  ctx.fillStyle = theme.shade;
   ctx.fillRect(INNER_X + 8, REGION_TOP + 8, INNER_W, messageH);
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = theme.messageBg;
   ctx.fillRect(INNER_X, REGION_TOP, INNER_W, messageH);
-  ctx.strokeStyle = '#0A0A0A';
+  ctx.strokeStyle = theme.ink;
   ctx.lineWidth = 5;
   ctx.strokeRect(INNER_X, REGION_TOP, INNER_W, messageH);
   // Small accent corner block on the message box
   ctx.fillStyle = accent.bg;
   ctx.fillRect(INNER_X + 24, REGION_TOP - 9, 84, 18);
-  ctx.strokeStyle = '#0A0A0A';
+  ctx.strokeStyle = theme.ink;
   ctx.lineWidth = 3;
   ctx.strokeRect(INNER_X + 24, REGION_TOP - 9, 84, 18);
 
-  drawMessage(ctx, body, REGION_TOP, messageH);
+  drawMessage(ctx, body, REGION_TOP, messageH, theme);
 
   if (answersLayout) {
     const answersTop = REGION_TOP + messageH + GAP;
-    drawAnswers(ctx, answersLayout, INNER_X, answersTop, accent.bg, accent.fg);
+    drawAnswers(ctx, answersLayout, INNER_X, answersTop, accent.bg, accent.fg, theme);
   }
 
   // Footer strip
   const footerY = CARD_Y + CARD_H - FOOTER_H;
-  ctx.fillStyle = '#0A0A0A';
+  ctx.fillStyle = theme.footerBg;
   ctx.fillRect(CARD_X, footerY, CARD_W, FOOTER_H);
-  ctx.fillStyle = '#F3ACF0';
+  ctx.fillStyle = theme.footerBrand;
   ctx.font = `700 24px ${FONT_STACK}`;
   ctx.fillText('SECRET KNOCK', INNER_X, footerY + 48);
+  ctx.fillStyle = theme.footerMeta;
   ctx.font = `600 23px ${FONT_STACK}`;
   ctx.textAlign = 'right';
   ctx.fillText('secret-knock.web.app', CARD_X + CARD_W - PAD, footerY + 48);
   ctx.textAlign = 'left';
 
   // Card border on top of everything
-  ctx.strokeStyle = '#0A0A0A';
+  ctx.strokeStyle = theme.ink;
   ctx.lineWidth = 6;
   ctx.strokeRect(CARD_X, CARD_Y, CARD_W, CARD_H);
 

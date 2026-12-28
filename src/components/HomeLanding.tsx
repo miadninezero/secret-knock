@@ -64,7 +64,7 @@ export function HomeLanding({
 
         <div id="signup" className="mt-10 md:mt-14 scroll-mt-24">
           <div className="mb-4">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]/60">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]/70">
               Sign up
             </p>
             <h2 className="text-2xl md:text-3xl font-semibold tracking-tight text-[#0A0A0A]">

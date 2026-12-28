@@ -30,7 +30,7 @@ export function InboxSetupFields({
           value={draft.displayName}
           onChange={(e) => onChange({ displayName: e.target.value })}
           placeholder="Your name"
-          className="h-12 px-4 border border-[#0A0A0A] bg-[#FFFFFF] text-[#0A0A0A] text-base placeholder:text-[#0A0A0A]/40"
+          className="h-12 px-4 border border-[#0A0A0A] bg-[#FFFFFF] text-[#0A0A0A] text-base placeholder:text-[#0A0A0A]/65"
         />
       </label>
 

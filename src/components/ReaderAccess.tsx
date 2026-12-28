@@ -158,7 +158,7 @@ export function ReaderAccess({
                     if (createError) setCreateError(null);
                   }}
                   placeholder="Your name"
-                  className="field h-12 px-4 text-base placeholder:text-[#0A0A0A]/40"
+                  className="field h-12 px-4 text-base placeholder:text-[#0A0A0A]/65"
                 />
               </label>
 

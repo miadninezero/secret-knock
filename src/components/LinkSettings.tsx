@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Check, Copy, ListChecks, Palette, Pause, UserRound } from 'lucide-react';
+import { Check, ChevronDown, Copy, ListChecks, Palette, Pause, UserRound } from 'lucide-react';
 import type { InboxConfig } from '../lib/inboxes';
 import type { PromptDef } from '../lib/prompts';
 import { PromptBuilder } from './PromptBuilder';
@@ -20,34 +20,69 @@ interface LinkSettingsProps {
   copied: boolean;
 }
 
-function Row({
+type GroupId = 'share' | 'look' | 'ask' | 'pause';
+
+function AccordionGroup({
+  id,
   icon,
   title,
-  hint,
+  summary,
+  open,
+  onToggle,
   children,
 }: {
+  id: GroupId;
   icon: ReactNode;
   title: string;
-  hint?: string;
+  summary: string;
+  open: boolean;
+  onToggle: () => void;
   children: ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-3 lg:gap-6 py-5 border-b border-[#0A0A0A]/20 last:border-b-0">
-      <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 shrink-0" aria-hidden="true">
-          {icon}
+    <section className="border-2 border-[#0A0A0A] bg-[#FFFFFF]">
+      <button
+        type="button"
+        id={`settings-tab-${id}`}
+        aria-expanded={open}
+        aria-controls={`settings-panel-${id}`}
+        onClick={onToggle}
+        className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-[#F4F4F5]"
+      >
+        <span className="flex min-w-0 items-center gap-3">
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#0A0A0A] bg-[#FAFAFA]"
+            aria-hidden="true"
+          >
+            {icon}
+          </span>
+          <span className="min-w-0">
+            <span className="block text-sm font-bold text-[#0A0A0A]">{title}</span>
+            <span className="block truncate text-xs text-[#0A0A0A]/70">{summary}</span>
+          </span>
         </span>
-        <div>
-          <div className="text-sm font-bold text-[#0A0A0A]">{title}</div>
-          {hint && <div className="text-xs text-[#0A0A0A]/70 mt-0.5 leading-relaxed">{hint}</div>}
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-[#0A0A0A] transition-transform duration-200 ${
+            open ? 'rotate-180' : ''
+          }`}
+          aria-hidden="true"
+        />
+      </button>
+      {open && (
+        <div
+          id={`settings-panel-${id}`}
+          role="region"
+          aria-labelledby={`settings-tab-${id}`}
+          className="border-t-2 border-[#0A0A0A] p-4 md:p-5"
+        >
+          {children}
         </div>
-      </div>
-      <div className="flex flex-col gap-2 lg:items-start">{children}</div>
-    </div>
+      )}
+    </section>
   );
 }
 
-/** Everything the reader can customise about their link: name, theme and questions. */
+/** Everything the reader can customise about their link, folded into four small groups. */
 export function LinkSettings({
   inbox,
   onPatch,
@@ -55,6 +90,7 @@ export function LinkSettings({
   copied,
 }: LinkSettingsProps) {
   const [nameDraft, setNameDraft] = useState<string>(inbox.displayName);
+  const [openGroup, setOpenGroup] = useState<GroupId | null>('share');
 
   // Keep drafts in sync when the server echoes new values (or the inbox reloads).
   useEffect(() => setNameDraft(inbox.displayName), [inbox.displayName]);
@@ -65,15 +101,13 @@ export function LinkSettings({
     if (cleaned !== inbox.displayName) void onPatch({ displayName: cleaned });
   };
 
+  const themeLabel = THEME_OPTIONS.find((theme) => theme.id === inbox.themeId)?.label ?? 'Sodium';
+  const promptCount = inbox.prompts.length;
+
   return (
     <div className="border-2 border-[#0A0A0A] bg-[#FFFFFF] p-6 md:p-8">
-      <div className="flex flex-wrap items-end justify-between gap-3 pb-4 border-b-2 border-[#0A0A0A]">
-        <div>
-          <h3 className="text-2xl font-semibold tracking-tight text-[#0A0A0A]">Link settings</h3>
-          <p className="text-sm text-[#0A0A0A]/70 mt-1">
-            Everything here changes what friends see when they open your link.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b-2 border-[#0A0A0A]">
+        <h3 className="text-2xl font-semibold tracking-tight text-[#0A0A0A]">Link settings</h3>
         <button type="button" onClick={onCopyInvite} className="btn-primary btn-sm">
           {copied ? (
             <Check className="w-4 h-4" aria-hidden="true" />
@@ -84,108 +118,144 @@ export function LinkSettings({
         </button>
       </div>
 
-      <Row
-        icon={<UserRound className="w-4 h-4" />}
-        title="Name on the link"
-        hint="Shown to writers as “Write a note for …”"
-      >
-        <input
-          type="text"
-          maxLength={MAX_RECIPIENT_NAME}
-          value={nameDraft}
-          onChange={(e) => setNameDraft(e.target.value)}
-          onBlur={saveName}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.currentTarget.blur();
-            }
-          }}
-          aria-label="Your name shown to writers"
-          className="h-11 w-full max-w-xs px-3 border border-[#0A0A0A] bg-[#FFFFFF] text-[#0A0A0A] font-semibold"
-        />
-      </Row>
-
-      <Row
-        icon={<Palette className="w-4 h-4" />}
-        title="Writer theme"
-        hint="The colour palette friends get when they open your link."
-      >
-        <div className="flex flex-wrap gap-2">
-          {THEME_OPTIONS.map((t) => {
-            const selected = inbox.themeId === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => void onPatch({ themeId: t.id })}
-                className="h-9 px-2.5 border border-[#0A0A0A] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                style={{
-                  backgroundColor: selected ? '#0A0A0A' : '#FFFFFF',
-                  color: selected ? t.surface : '#0A0A0A',
-                }}
-              >
-                <span
-                  className="w-2.5 h-2.5 border border-current"
-                  style={{ backgroundColor: t.surface }}
-                  aria-hidden="true"
-                />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </Row>
-
-      <Row
-        icon={<Pause className="w-4 h-4" />}
-        title="Pause my link"
-        hint="Keep the link live but stop new notes until you turn it back on."
-      >
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={inbox.paused}
-            aria-label="Pause my link"
-            onClick={() => void onPatch({ paused: !inbox.paused })}
-            className="inline-flex h-10 items-center gap-2.5 border border-[#0A0A0A] bg-[#FFFFFF] px-3 text-sm font-bold text-[#0A0A0A] cursor-pointer"
+      <div className="mt-4 flex flex-col gap-3">
+        <AccordionGroup
+          id="share"
+          icon={<UserRound className="w-4 h-4" />}
+          title="Share"
+          summary={`Name on link: ${inbox.displayName || 'Add your name'}`}
+          open={openGroup === 'share'}
+          onToggle={() => setOpenGroup((prev) => (prev === 'share' ? null : 'share'))}
+        >
+          <label
+            htmlFor="settings-name"
+            className="block text-[11px] font-bold uppercase tracking-[0.12em] text-[#0A0A0A]/70"
           >
-            <span
-              className={`inline-flex h-5 w-10 items-center border border-[#0A0A0A] p-0.5 ${
-                inbox.paused ? 'bg-[#0A0A0A]' : 'bg-[#22C98A]'
-              }`}
-              aria-hidden="true"
+            Name on the link
+          </label>
+          <input
+            id="settings-name"
+            type="text"
+            maxLength={MAX_RECIPIENT_NAME}
+            value={nameDraft}
+            onChange={(e) => setNameDraft(e.target.value)}
+            onBlur={saveName}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.currentTarget.blur();
+              }
+            }}
+            aria-label="Your name shown to writers"
+            className="mt-2 block h-11 w-full max-w-xs border border-[#0A0A0A] bg-[#FFFFFF] px-3 font-semibold text-[#0A0A0A]"
+          />
+          <p className="mt-2 text-xs text-[#0A0A0A]/70">
+            Shown to writers as “Write a note for …”.
+          </p>
+        </AccordionGroup>
+
+        <AccordionGroup
+          id="look"
+          icon={<Palette className="w-4 h-4" />}
+          title="Look"
+          summary={`Theme: ${themeLabel}`}
+          open={openGroup === 'look'}
+          onToggle={() => setOpenGroup((prev) => (prev === 'look' ? null : 'look'))}
+        >
+          <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-[#0A0A0A]/70">
+            Writer theme
+          </span>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {THEME_OPTIONS.map((t) => {
+              const selected = inbox.themeId === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => void onPatch({ themeId: t.id })}
+                  className="flex h-9 cursor-pointer items-center gap-1.5 border border-[#0A0A0A] px-2.5 text-xs font-bold"
+                  style={{
+                    backgroundColor: selected ? '#0A0A0A' : '#FFFFFF',
+                    color: selected ? t.surface : '#0A0A0A',
+                  }}
+                >
+                  <span
+                    className="h-2.5 w-2.5 border border-current"
+                    style={{ backgroundColor: t.surface }}
+                    aria-hidden="true"
+                  />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-xs text-[#0A0A0A]/70">
+            The colour palette friends get when they open your link.
+          </p>
+        </AccordionGroup>
+
+        <AccordionGroup
+          id="ask"
+          icon={<ListChecks className="w-4 h-4" />}
+          title="Ask"
+          summary={
+            promptCount === 0
+              ? 'No questions yet'
+              : `${promptCount} question${promptCount === 1 ? '' : 's'} for writers`
+          }
+          open={openGroup === 'ask'}
+          onToggle={() => setOpenGroup((prev) => (prev === 'ask' ? null : 'ask'))}
+        >
+          <PromptBuilder
+            prompts={inbox.prompts}
+            onSave={async (next) => {
+              await onPatch({ prompts: next });
+            }}
+          />
+        </AccordionGroup>
+
+        <AccordionGroup
+          id="pause"
+          icon={<Pause className="w-4 h-4" />}
+          title="Pause"
+          summary={inbox.paused ? 'Paused' : 'Accepting notes'}
+          open={openGroup === 'pause'}
+          onToggle={() => setOpenGroup((prev) => (prev === 'pause' ? null : 'pause'))}
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={inbox.paused}
+              aria-label="Pause my link"
+              onClick={() => void onPatch({ paused: !inbox.paused })}
+              className="inline-flex h-10 cursor-pointer items-center gap-2.5 border border-[#0A0A0A] bg-[#FFFFFF] px-3 text-sm font-bold text-[#0A0A0A]"
             >
               <span
-                className={`block h-3.5 w-3.5 bg-[#FFFFFF] transition-transform duration-150 ${
-                  inbox.paused ? 'translate-x-[18px]' : 'translate-x-0'
+                className={`inline-flex h-5 w-10 items-center border border-[#0A0A0A] p-0.5 ${
+                  inbox.paused ? 'bg-[#0A0A0A]' : 'bg-[#22C98A]'
                 }`}
-              />
-            </span>
-            <span>{inbox.paused ? 'Paused' : 'Accepting notes'}</span>
-          </button>
-          {inbox.paused && (
-            <span className="text-xs font-semibold text-[#0A0A0A]/70">
-              Writers see a paused message until you resume.
-            </span>
-          )}
-        </div>
-      </Row>
-
-      <Row
-        icon={<ListChecks className="w-4 h-4" />}
-        title="Questions & polls"
-        hint="Add prompts writers answer with their note. Polls let them pick one option; short answers let them write up to 200 characters."
-      >
-        <PromptBuilder
-          prompts={inbox.prompts}
-          onSave={async (next) => {
-            await onPatch({ prompts: next });
-          }}
-        />
-      </Row>
-
+                aria-hidden="true"
+              >
+                <span
+                  className={`block h-3.5 w-3.5 bg-[#FFFFFF] transition-transform duration-150 ${
+                    inbox.paused ? 'translate-x-[18px]' : 'translate-x-0'
+                  }`}
+                />
+              </span>
+              <span>{inbox.paused ? 'Paused' : 'Accepting notes'}</span>
+            </button>
+            {inbox.paused && (
+              <span className="text-xs font-semibold text-[#0A0A0A]/70">
+                Writers see a paused message until you resume.
+              </span>
+            )}
+          </div>
+          <p className="mt-2 text-xs text-[#0A0A0A]/70">
+            Keep the link live but stop new notes until you turn it back on.
+          </p>
+        </AccordionGroup>
+      </div>
     </div>
   );
 }

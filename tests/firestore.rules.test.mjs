@@ -197,6 +197,29 @@ test('sender id fields are rejected on new notes', async () => {
   );
 });
 
+test('a sticker is optional and limited to known stamps', async () => {
+  const db = testEnv.unauthenticatedContext().firestore();
+  const unlock = Timestamp.fromMillis(Date.now() + HOUR);
+  await seed(`inboxes/${OWNER}`, inboxDoc({ unlockAt: unlock, timerMode: 'instant' }));
+  const justNow = Timestamp.fromMillis(Date.now() - 60 * 1000);
+  await assertSucceeds(
+    writeNote(
+      db,
+      'note_sticker',
+      capsuleDoc({ unlockAt: justNow, sticker: 'heart' }),
+      secretDoc('note_sticker', { unlockAt: justNow })
+    )
+  );
+  await assertFails(
+    writeNote(
+      db,
+      'note_bad_sticker',
+      capsuleDoc({ unlockAt: justNow, sticker: 'dragon' }),
+      secretDoc('note_bad_sticker', { unlockAt: justNow })
+    )
+  );
+});
+
 test('sister / brother relationship is accepted (regression)', async () => {
   const db = testEnv.unauthenticatedContext().firestore();
   const unlock = Timestamp.fromMillis(Date.now() + HOUR);

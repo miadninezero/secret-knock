@@ -40,11 +40,13 @@ fields (`relationship: "friend"`, `slapCount: 0`, `slapIntensity: 3`, `iqEstimat
   pixel door first, then tap **Open the note** to read the message and answers. Notes from older
   timed builds stay locked until their stored timer runs out.
 - **Writer touches** — Knock three times to send (with a Just send it shortcut), Give me an idea
-  starters on an empty message, an avatar slot roll on Randomize, and an optional sound toggle in
-  the header (off by default).
-- **Story export** — open any note and tap **Export story image** to download a 1080×1920 PNG
-  (avatar, recipient, message and answers) laid out for Instagram Stories. On phones that support
-  file sharing, a **Share…** button opens the native share sheet.
+  with three chips (a memory, a question, a compliment), tap the avatar to roll it, an optional
+  pixel sticker (heart, star or sparkle), and a sound plus haptics toggle in the header (off by
+  default). Notes can react: the avatar bounces when a door opens and waves when tapped.
+- **Story export** — open any note to choose a **Pink**, **Clean** or **Dark** story layout,
+  optionally hide answers, and preview the result live. Tap **Export story image** to download a
+  1080×1920 PNG (avatar, sticker, recipient, message and answers) laid out for Instagram Stories.
+  On phones that support file sharing, a **Share…** button opens the native share sheet.
 - **Guest key or Google** — the same identity model as before: Google sign-in, or a generated
   guest key (`XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`) that restores the inbox on any device.
 
@@ -75,8 +77,8 @@ npm run test:rules # Firestore rules tests (needs Java + firebase-tools + emulat
 
 - `inboxes/{uid}` — public config (name, theme, unlockAt, anonymityMode, optional timerMode and
   prompts). Single-doc `get` only; never listable. Only the owner can write.
-- `capsules/{id}` — envelope: avatar, display name, legacy rating fields, `unlockAt` (frozen),
-  timestamps. No body and no sender account id: signed-in readers write the same anonymous shape
+- `capsules/{id}` — envelope: avatar, optional sticker, display name, legacy rating fields,
+  `unlockAt` (frozen), timestamps. No body and no sender account id: signed-in readers write the same anonymous shape
   as guests, so the inbox owner cannot identify a sender from the document.
 - `capsuleSecrets/{id}` — message body + optional answers. `get` only when
   `request.time >= unlockAt` and only for the inbox owner. `list` is always denied.
@@ -89,10 +91,10 @@ npm run test:rules # Firestore rules tests (needs Java + firebase-tools + emulat
 - Writer answers are validated on the client and bounded by rules (`prompts` ≤ 6000 chars,
   `answers` ≤ 4000 chars).
 
-`tests/firestore.rules.test.mjs` starts the Firestore emulator and asserts 24 cases — including
+`tests/firestore.rules.test.mjs` starts the Firestore emulator and asserts 25 cases — including
 unlock timing, freeze, list denial, owner-only body access, no sender ids on notes, no post-send
-edits, instant notes, saved answers, paused inboxes, and prompt/timerMode validation. All 24 pass
-with the emulator.
+edits, instant notes, saved answers, paused inboxes, stickers, and prompt/timerMode validation.
+All 25 pass with the emulator.
 
 Hosting adds security headers (nosniff, frame denial, strict referrer policy and a frame-ancestors
 CSP). The static client can also attach Firebase App Check tokens when a reCAPTCHA v3 site key is
