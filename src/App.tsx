@@ -428,13 +428,14 @@ export function App() {
           scrolled ? 'shadow-[0_5px_0_rgba(10,10,10,0.12)]' : ''
         }`}
       >
-        <div className="max-w-[1440px] mx-auto h-full flex items-center justify-between gap-6">
+        <div className="max-w-[1440px] mx-auto h-full flex items-center justify-between gap-2 md:gap-6">
           <a
             href={readerEntryHref}
+            aria-label="Secret Knock"
             className="group inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 text-xl font-bold tracking-tight text-[#0A0A0A]"
           >
             <PixelLogo className="w-7 h-auto transition-transform duration-200 group-hover:rotate-[-8deg] group-hover:scale-110" />
-            <span>Secret Knock</span>
+            <span className="wordmark-text">Secret Knock</span>
           </a>
 
           {urlBoxId && (
