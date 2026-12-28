@@ -54,6 +54,8 @@ export interface InboxConfig {
   timerMode: TimerMode;
   /** Reader-defined questions/polls writers answer alongside their note. */
   prompts: PromptDef[];
+  /** When true, the link stays live but stops accepting new notes. */
+  paused: boolean;
 }
 
 export interface InboxSettingsInput {
@@ -84,6 +86,7 @@ function mapInboxDoc(inboxId: string, data: Record<string, unknown>): InboxConfi
     anonymityMode: sanitizeAnonymityMode(data.anonymityMode),
     timerMode: sanitizeTimerMode(data.timerMode),
     prompts: parsePrompts(data.prompts),
+    paused: Boolean(data.paused),
   };
 }
 
@@ -218,6 +221,7 @@ export async function createMyInbox(
       anonymityMode: clean.anonymityMode,
       timerMode: clean.timerMode,
       prompts: [],
+      paused: false,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -231,6 +235,7 @@ export async function updateMyInbox(updates: {
   anonymityMode?: AnonymityMode;
   timerMode?: TimerMode;
   prompts?: PromptDef[];
+  paused?: boolean;
 }): Promise<InboxConfig> {
   const user = auth.currentUser;
   if (!user) {
@@ -257,6 +262,9 @@ export async function updateMyInbox(updates: {
   if (updates.prompts !== undefined) {
     payload.prompts = serializePrompts(updates.prompts);
   }
+  if (updates.paused !== undefined) {
+    payload.paused = Boolean(updates.paused);
+  }
 
   try {
     await updateDoc(doc(db, INBOXES_COLLECTION, user.uid), payload);
@@ -270,6 +278,7 @@ export async function updateMyInbox(updates: {
         anonymityMode: sanitizeAnonymityMode(updates.anonymityMode),
         timerMode: 'instant',
         prompts: updates.prompts ?? [],
+        paused: Boolean(updates.paused),
       }
     );
   } catch (error) {

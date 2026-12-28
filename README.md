@@ -26,17 +26,22 @@ fields (`relationship: "friend"`, `slapCount: 0`, `slapIntensity: 3`, `iqEstimat
 
 - **Base URL** — the bare site URL is the reader sign-up home (create or restore an inbox); it
   never shows a reader's name. Writer links carry `?box=<uid>&for=<name>` and show that name.
-- **Link settings** — name on the link, theme, questions & polls, copy invite link. There is
-  **no countdown / timer control** in this build.
+- **Link settings** — name on the link, theme, questions & polls, pause my link, copy invite link.
+  There is **no countdown / timer control** in this build. Pausing keeps the link live but stops new
+  notes until it is resumed; the writer sees a paused message.
 - **Instant only** — every inbox is written with `timerMode: "instant"`. Notes are created with an
   `unlockAt` a minute in the past, so Firestore opens them immediately; the rules reject notes
   dated in the future for an instant inbox. Inboxes carried over from earlier builds are moved to
   `instant` by the client the next time the owner loads their dashboard or saves any setting.
 - **Questions & polls** — up to 5 prompts (polls with 2–6 options, or short-answer questions),
   each Required or Optional. Answers are stored with the note and shown after it opens (instantly).
-- **Notes inbox** — a clean grid of received notes (avatar, Anonymous, date, ready chip).
-  Open any note to read the message and any answers. Notes from older timed builds stay locked
-  until their stored timer runs out.
+- **Notes inbox** — a clean grid of received notes (avatar, Anonymous, date, ready chip) that
+  updates live: new notes land with a banner and a small knock animation. Open a note to see a
+  pixel door first, then tap **Open the note** to read the message and answers. Notes from older
+  timed builds stay locked until their stored timer runs out.
+- **Writer touches** — Knock three times to send (with a Just send it shortcut), Give me an idea
+  starters on an empty message, an avatar slot roll on Randomize, and an optional sound toggle in
+  the header (off by default).
 - **Story export** — open any note and tap **Export story image** to download a 1080×1920 PNG
   (avatar, recipient, message and answers) laid out for Instagram Stories. On phones that support
   file sharing, a **Share…** button opens the native share sheet.
@@ -59,7 +64,8 @@ npm run test:rules # Firestore rules tests (needs Java + firebase-tools + emulat
    derived email/password accounts).
 3. Deploy the rules: `npx firebase deploy --only firestore:rules` (or paste `firestore.rules`
    into Firestore → Rules). **Redeploy after pulling this build** — the rules must know the
-   `timerMode: "instant"` value and the optional `prompts` / `answers` fields.
+   `timerMode: "instant"` value, the optional `prompts` / `answers` / `paused` fields, and the
+   sender-id-free note shape.
 4. The GitHub Pages workflow in `.github/workflows/pages.yml` deploys only the static site; it
    does not deploy rules.
 
@@ -70,10 +76,12 @@ npm run test:rules # Firestore rules tests (needs Java + firebase-tools + emulat
 - `inboxes/{uid}` — public config (name, theme, unlockAt, anonymityMode, optional timerMode and
   prompts). Single-doc `get` only; never listable. Only the owner can write.
 - `capsules/{id}` — envelope: avatar, display name, legacy rating fields, `unlockAt` (frozen),
-  timestamps. No body.
+  timestamps. No body and no sender account id: signed-in readers write the same anonymous shape
+  as guests, so the inbox owner cannot identify a sender from the document.
 - `capsuleSecrets/{id}` — message body + optional answers. `get` only when
-  `request.time >= unlockAt` and only for the inbox owner or the note's own writer. `list` is
-  always denied.
+  `request.time >= unlockAt` and only for the inbox owner. `list` is always denied.
+- Sent notes cannot be updated by anyone; the owner can delete a note only as a paired batch.
+- A paused inbox (`paused: true`) rejects new notes until the owner resumes it.
 - This build always writes instant notes (`unlockAt` ≈ one minute ago), which the rules allow only
   when the inbox has `timerMode == "instant"`. The unlock check is still enforced by Firestore on
   every read; editing or replaying a cached snapshot cannot bypass it.
@@ -81,9 +89,24 @@ npm run test:rules # Firestore rules tests (needs Java + firebase-tools + emulat
 - Writer answers are validated on the client and bounded by rules (`prompts` ≤ 6000 chars,
   `answers` ≤ 4000 chars).
 
-`tests/firestore.rules.test.mjs` starts the Firestore emulator and asserts 21 cases — including
-unlock timing, freeze, list denial, guest/owner access, writer-picked timers, instant notes,
-saved answers, and prompt/timerMode validation. All 21 pass with the emulator.
+`tests/firestore.rules.test.mjs` starts the Firestore emulator and asserts 24 cases — including
+unlock timing, freeze, list denial, owner-only body access, no sender ids on notes, no post-send
+edits, instant notes, saved answers, paused inboxes, and prompt/timerMode validation. All 24 pass
+with the emulator.
+
+Hosting adds security headers (nosniff, frame denial, strict referrer policy and a frame-ancestors
+CSP). The static client can also attach Firebase App Check tokens when a reCAPTCHA v3 site key is
+supplied at build time:
+
+```bash
+# Firebase Console -> App Check -> register the web app with reCAPTCHA v3, copy the site key
+VITE_FIREBASE_APPCHECK_SITE_KEY=your_site_key npm run build
+npx firebase deploy --only hosting,firestore:rules
+```
+
+Without the key the site still works. Enable App Check enforcement for Firestore and
+Authentication only after a build with the key is live and tokens are showing as valid in the
+App Check console; local emulator and demo builds skip App Check.
 
 ## Optional public demo build
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type User } from 'firebase/auth';
-import { Check, Copy, Download, Lock, LockOpen, RefreshCw, Share2, X } from 'lucide-react';
+import { Bell, Check, Copy, Download, Lock, LockOpen, RefreshCw, Share2, Sparkles, X } from 'lucide-react';
 import { isPermissionDenied } from '../lib/firebase';
 import {
   createMyInbox,
@@ -11,7 +11,7 @@ import {
 } from '../lib/inboxes';
 import {
   getSecretByNoteId,
-  listCapsulesForInbox,
+  subscribeCapsulesForInbox,
   type CapsuleNote,
   type CapsuleSecretDoc,
 } from '../lib/notes';
@@ -19,12 +19,19 @@ import { buildStoryImage, downloadStoryImage } from '../lib/exportStoryPng';
 import type { PromptAnswer } from '../lib/prompts';
 import { DEFAULT_UNLOCK_MS, formatDateOnly, formatLocalDateTime, formatRemaining } from '../lib/sealTime';
 import type { ThemeId } from '../lib/themes';
+import { playSound } from '../lib/sound';
 import { useNow } from '../lib/useNow';
 import { InboxSetupFields } from './InboxSetupFields';
 import { KeyPanel } from './KeyPanel';
 import { LinkSettings } from './LinkSettings';
 import { PixelAvatarCanvas } from './PixelAvatarCanvas';
 import { ReaderAccess } from './ReaderAccess';
+
+function errMessage(error: unknown, fallback: string): string {
+  const raw = error instanceof Error ? error.message : '';
+  if (!raw || raw.trim().startsWith('{')) return fallback;
+  return raw;
+}
 
 interface DashboardProps {
   activeThemeId: ThemeId;
@@ -67,6 +74,10 @@ export function Dashboard({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [notes, setNotes] = useState<CapsuleNote[]>([]);
+  const [freshNoteIds, setFreshNoteIds] = useState<Set<string>>(new Set());
+  const knownNoteIdsRef = useRef<Set<string>>(new Set());
+  const openedNoteIdsRef = useRef<Set<string>>(new Set());
+  const [revealOpen, setRevealOpen] = useState<boolean>(false);
   // Instant inboxes almost never have pending notes; tick once a minute unless a legacy
   // locked note needs a live countdown. Avoids re-rendering the dashboard every second.
   const hasLockedNotes = notes.some((note) => note.unlockAtMs > Date.now());
@@ -79,6 +90,15 @@ export function Dashboard({
   // Cached body reads so opening a note is instant after the background prefetch lands.
   const secretCacheRef = useRef<Map<string, Promise<CapsuleSecretDoc | null>>>(new Map());
   const secretValueRef = useRef<Map<string, CapsuleSecretDoc | null>>(new Map());
+
+  // A new reader starts with a clean slate of opened notes and cached bodies.
+  useEffect(() => {
+    openedNoteIdsRef.current.clear();
+    secretCacheRef.current.clear();
+    secretValueRef.current.clear();
+    setSelectedNote(null);
+    setFreshNoteIds(new Set());
+  }, [uid]);
 
   const [setupDraft, setSetupDraft] = useState<InboxSettingsInput>({
     displayName: '',
@@ -165,34 +185,61 @@ export function Dashboard({
     };
   }, [myInbox, onInboxState]);
 
-  // Load notes strictly for the reader's inbox
+  // Live notes: new envelopes arrive without refreshing. The first snapshot is silent; later
+  // additions get a "new note" banner, an entrance animation and the optional knock sound.
   useEffect(() => {
     if (!authReady || !uid || !myInbox) {
       setNotes([]);
       setLoading(false);
+      setFreshNoteIds(new Set());
       return;
     }
 
     let cancelled = false;
+    let firstSnapshot = true;
+    knownNoteIdsRef.current = new Set();
     setLoading(true);
     setLoadError(null);
-    secretCacheRef.current.clear();
-    secretValueRef.current.clear();
-    listCapsulesForInbox(myInbox.ownerUid)
-      .then((rows) => {
-        if (!cancelled) setNotes(rows);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : 'Unable to load notes.');
+    if (notesRefresh > 0) {
+      secretCacheRef.current.clear();
+      secretValueRef.current.clear();
+    }
+
+    const unsubscribe = subscribeCapsulesForInbox(
+      myInbox.ownerUid,
+      (rows) => {
+        if (cancelled) return;
+        setLoading(false);
+        if (firstSnapshot) {
+          firstSnapshot = false;
+          for (const row of rows) knownNoteIdsRef.current.add(row.id);
+          setFreshNoteIds(new Set());
+        } else {
+          const added = rows.filter((row) => !knownNoteIdsRef.current.has(row.id));
+          for (const row of rows) knownNoteIdsRef.current.add(row.id);
+          if (added.length > 0) {
+            setFreshNoteIds((prev) => {
+              const next = new Set(prev);
+              for (const note of added) next.add(note.id);
+              return next;
+            });
+            playSound('new-note');
+          }
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+        setNotes(rows);
+      },
+      (error) => {
+        if (cancelled) return;
+        setLoading(false);
+        setLoadError(
+          errMessage(error, 'Unable to load notes. Try refreshing.')
+        );
+      }
+    );
 
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, [authReady, uid, myInbox, refreshToken, notesRefresh]);
 
@@ -277,6 +324,7 @@ export function Dashboard({
     displayName?: string;
     themeId?: ThemeId;
     prompts?: InboxConfig['prompts'];
+    paused?: boolean;
   }): Promise<void> => {
     const current = inboxRef.current;
     if (!current) return Promise.resolve();
@@ -286,6 +334,7 @@ export function Dashboard({
       ...(updates.displayName !== undefined ? { displayName: updates.displayName } : {}),
       ...(updates.themeId !== undefined ? { themeId: updates.themeId } : {}),
       ...(updates.prompts !== undefined ? { prompts: updates.prompts } : {}),
+      ...(updates.paused !== undefined ? { paused: updates.paused } : {}),
     };
     inboxRef.current = optimistic;
     setMyInbox(optimistic);
@@ -547,7 +596,15 @@ export function Dashboard({
   }, [selectedNote]);
 
   const handleOpenCard = (note: CapsuleNote) => {
+    const alreadyOpened = openedNoteIdsRef.current.has(note.id);
     setSelectedNote(note);
+    setRevealOpen(alreadyOpened);
+    setFreshNoteIds((prev) => {
+      if (!prev.has(note.id)) return prev;
+      const next = new Set(prev);
+      next.delete(note.id);
+      return next;
+    });
     setBodyError(null);
     setBodyNeedsRetry(false);
     setBodyAttempt(0);
@@ -564,6 +621,13 @@ export function Dashboard({
     setRevealedBody(null);
     setRevealedAnswers([]);
     setBodyLoadedFor(null);
+  };
+
+  const handleRevealNote = () => {
+    if (!selectedNote) return;
+    openedNoteIdsRef.current.add(selectedNote.id);
+    setRevealOpen(true);
+    playSound('open');
   };
 
   const handleRetryBody = () => {
@@ -699,6 +763,27 @@ export function Dashboard({
                 </button>
               </div>
 
+              {freshNoteIds.size > 0 && (
+                <div
+                  role="status"
+                  className="mb-4 flex flex-col items-start justify-between gap-2 border-2 border-[#0A0A0A] bg-[var(--sodium)] px-4 py-3 text-[#0A0A0A] shadow-[4px_4px_0_#0A0A0A] sm:flex-row sm:items-center new-note-pop"
+                >
+                  <span className="flex items-center gap-2 text-sm font-bold">
+                    <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {freshNoteIds.size === 1
+                      ? 'Knock knock. A new note just landed.'
+                      : `Knock knock. ${freshNoteIds.size} new notes just landed.`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFreshNoteIds(new Set())}
+                    className="text-xs font-semibold underline underline-offset-2 cursor-pointer"
+                  >
+                    Got it
+                  </button>
+                </div>
+              )}
+
               {loading ? (
                 <div className="border-2 border-dashed border-[#0A0A0A]/35 bg-[#FFFFFF]/60 p-8 text-sm text-[#0A0A0A]/70">
                   Loading notes…
@@ -731,7 +816,9 @@ export function Dashboard({
                         key={note.id}
                         type="button"
                         onClick={() => handleOpenCard(note)}
-                        className="text-left border-2 border-[#0A0A0A] bg-[#FFFFFF] p-4 flex items-start gap-3.5 shadow-[4px_4px_0_#0A0A0A] transition-transform duration-200 hover:-translate-y-1 hover:shadow-[6px_6px_0_#0A0A0A] cursor-pointer"
+                        className={`text-left border-2 border-[#0A0A0A] bg-[#FFFFFF] p-4 flex items-start gap-3.5 shadow-[4px_4px_0_#0A0A0A] transition-transform duration-200 hover:-translate-y-1 hover:shadow-[6px_6px_0_#0A0A0A] cursor-pointer ${
+                          freshNoteIds.has(note.id) ? 'tile-in' : ''
+                        }`}
                       >
                         <span className="block w-14 h-14 shrink-0 border-2 border-[#0A0A0A] overflow-hidden">
                           <PixelAvatarCanvas
@@ -743,9 +830,16 @@ export function Dashboard({
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center justify-between gap-2">
-                            <strong className="text-sm font-bold tracking-tight text-[#0A0A0A] truncate">
-                              {note.isAnonymous ? 'Anonymous' : note.displayName}
-                            </strong>
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <strong className="text-sm font-bold tracking-tight text-[#0A0A0A] truncate">
+                                {note.isAnonymous ? 'Anonymous' : note.displayName}
+                              </strong>
+                              {freshNoteIds.has(note.id) && (
+                                <span className="inline-flex shrink-0 items-center border border-[#0A0A0A] bg-[var(--sodium)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#0A0A0A]">
+                                  New
+                                </span>
+                              )}
+                            </span>
                             <span className="text-[11px] text-[#0A0A0A]/50 shrink-0">
                               {note.createdAt ? formatDateOnly(note.createdAt.getTime()) : 'Just now'}
                             </span>
@@ -836,10 +930,6 @@ export function Dashboard({
                     the page changes nothing.
                   </p>
                 </div>
-              ) : loadingBody && revealedBody === null ? (
-                <div className="border border-[#0A0A0A] p-6 text-sm text-[#0A0A0A]/70">
-                  Opening note...
-                </div>
               ) : bodyError ? (
                 <div className="border border-[#0A0A0A] bg-[#FF5A5A] p-4 text-sm font-medium">
                   <p>{bodyError}</p>
@@ -852,8 +942,37 @@ export function Dashboard({
                     <span>Try again</span>
                   </button>
                 </div>
+              ) : !revealOpen ? (
+                <div className="reveal-door-wrap flex flex-col items-center gap-4 border border-[#0A0A0A] bg-[var(--sodium)] px-5 py-7 text-center">
+                  <div className="reveal-door" aria-hidden="true">
+                    <span className="reveal-door-panel reveal-door-panel-top" />
+                    <span className="reveal-door-panel reveal-door-panel-bottom" />
+                    <span className="reveal-door-slot" />
+                    <span className="reveal-door-knob" />
+                  </div>
+                  <div>
+                    <p className="text-xl md:text-2xl font-semibold tracking-tight text-[#0A0A0A]">
+                      A note is behind this door.
+                    </p>
+                    <p className="mt-1 text-sm text-[#0A0A0A]/70">
+                      From {selectedNote.isAnonymous ? 'Anonymous' : selectedNote.displayName}. Open it when you are ready.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRevealNote}
+                    className="btn-primary btn-sm"
+                  >
+                    <Sparkles className="w-4 h-4" aria-hidden="true" />
+                    <span>Open the note</span>
+                  </button>
+                </div>
+              ) : loadingBody && revealedBody === null ? (
+                <div className="border border-[#0A0A0A] p-6 text-sm text-[#0A0A0A]/70">
+                  Opening note...
+                </div>
               ) : (
-                <>
+                <div className="rise-in">
                   <div className="border border-[#0A0A0A] bg-[#F4F4F5] p-5 text-base leading-relaxed text-[#0A0A0A] whitespace-pre-wrap break-words">
                     {revealedBody}
                   </div>
@@ -874,7 +993,7 @@ export function Dashboard({
                       ))}
                     </div>
                   )}
-                </>
+                </div>
               )}
               {bodyNeedsRetry && !bodyError && (
                 <button
@@ -887,7 +1006,7 @@ export function Dashboard({
                 </button>
               )}
 
-              {selectedReadable && revealedBody !== null && !loadingBody && !bodyError && (
+              {selectedReadable && revealOpen && revealedBody !== null && !loadingBody && !bodyError && (
                 <div className="mt-5 border-t border-[#0A0A0A]/15 pt-4 flex flex-col gap-2.5">
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                     <button

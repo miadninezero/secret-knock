@@ -67,7 +67,7 @@ export function readCachedPublicInbox(inboxId: string): InboxConfig | null {
     ) {
       return null;
     }
-    return data as unknown as InboxConfig;
+    return { ...data, paused: Boolean(data.paused) } as unknown as InboxConfig;
   } catch {
     return null;
   }

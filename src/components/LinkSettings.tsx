@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Check, Copy, ListChecks, Palette, UserRound } from 'lucide-react';
+import { Check, Copy, ListChecks, Palette, Pause, UserRound } from 'lucide-react';
 import type { InboxConfig } from '../lib/inboxes';
 import type { PromptDef } from '../lib/prompts';
 import { PromptBuilder } from './PromptBuilder';
@@ -10,6 +10,7 @@ interface LinkPatch {
   displayName?: string;
   themeId?: ThemeId;
   prompts?: PromptDef[];
+  paused?: boolean;
 }
 
 interface LinkSettingsProps {
@@ -116,7 +117,7 @@ export function LinkSettings({
               <button
                 key={t.id}
                 type="button"
-                      aria-pressed={selected}
+                aria-pressed={selected}
                 onClick={() => void onPatch({ themeId: t.id })}
                 className="h-9 px-2.5 border border-[#0A0A0A] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 style={{
@@ -133,6 +134,42 @@ export function LinkSettings({
               </button>
             );
           })}
+        </div>
+      </Row>
+
+      <Row
+        icon={<Pause className="w-4 h-4" />}
+        title="Pause my link"
+        hint="Keep the link live but stop new notes until you turn it back on."
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={inbox.paused}
+            aria-label="Pause my link"
+            onClick={() => void onPatch({ paused: !inbox.paused })}
+            className="inline-flex h-10 items-center gap-2.5 border border-[#0A0A0A] bg-[#FFFFFF] px-3 text-sm font-bold text-[#0A0A0A] cursor-pointer"
+          >
+            <span
+              className={`inline-flex h-5 w-10 items-center border border-[#0A0A0A] p-0.5 ${
+                inbox.paused ? 'bg-[#0A0A0A]' : 'bg-[#22C98A]'
+              }`}
+              aria-hidden="true"
+            >
+              <span
+                className={`block h-3.5 w-3.5 bg-[#FFFFFF] transition-transform duration-150 ${
+                  inbox.paused ? 'translate-x-[18px]' : 'translate-x-0'
+                }`}
+              />
+            </span>
+            <span>{inbox.paused ? 'Paused' : 'Accepting notes'}</span>
+          </button>
+          {inbox.paused && (
+            <span className="text-xs font-semibold text-[#0A0A0A]/70">
+              Writers see a paused message until you resume.
+            </span>
+          )}
         </div>
       </Row>
 

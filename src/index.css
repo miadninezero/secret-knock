@@ -788,6 +788,220 @@ a:hover > .arrow-nudge {
   animation: sheet-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* ------------------------------------------------------------------ */
+/* Knock door, reveal door, avatar slot                                */
+/* ------------------------------------------------------------------ */
+
+.knock-stage {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 190px;
+  height: 220px;
+  perspective: 640px;
+}
+
+.knock-avatar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  width: 104px;
+  height: 104px;
+  transform: translateX(-50%);
+  border: 2px solid var(--ink);
+  background-color: var(--paper);
+  overflow: hidden;
+  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.knock-stage.is-open .knock-avatar {
+  transform: translateX(-50%) scale(1.2);
+}
+
+.pixel-door {
+  position: relative;
+  width: 132px;
+  height: 196px;
+  border: 4px solid var(--ink);
+  background-color: var(--sodium);
+  box-shadow: 6px 6px 0 var(--ink);
+  cursor: pointer;
+  transform-origin: left center;
+  transition:
+    transform 480ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 480ms ease;
+}
+
+.pixel-door:hover:not(:disabled) {
+  transform: translateY(-3px);
+}
+
+.pixel-door:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+
+.pixel-door.door-open {
+  transform: translateX(-34px) rotateY(-78deg);
+  box-shadow: none;
+}
+
+.door-panel {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  border: 3px solid var(--ink);
+  background-color: color-mix(in srgb, var(--sodium) 65%, #ffffff);
+}
+
+.door-panel-top {
+  top: 14px;
+  height: 62px;
+}
+
+.door-panel-bottom {
+  bottom: 48px;
+  height: 58px;
+}
+
+.door-slot {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 22px;
+  height: 18px;
+  border: 2px solid var(--ink);
+  background-color: var(--paper);
+  color: var(--ink);
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 14px;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.door-knob {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  background-color: var(--ink);
+  border: 2px solid var(--paper);
+}
+
+.reveal-door-wrap {
+  border-radius: 0;
+}
+
+.reveal-door {
+  position: relative;
+  width: 104px;
+  height: 138px;
+  border: 4px solid var(--ink);
+  background-color: var(--sodium);
+  box-shadow: 5px 5px 0 var(--ink);
+}
+
+.reveal-door-panel {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  border: 3px solid var(--ink);
+  background-color: color-mix(in srgb, var(--sodium) 65%, #ffffff);
+}
+
+.reveal-door-panel-top {
+  top: 10px;
+  height: 44px;
+}
+
+.reveal-door-panel-bottom {
+  bottom: 38px;
+  height: 40px;
+}
+
+.reveal-door-slot {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  height: 12px;
+  border: 2px solid var(--ink);
+  background-color: var(--paper);
+}
+
+.reveal-door-knob {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  background-color: var(--ink);
+  border: 2px solid var(--paper);
+}
+
+@keyframes slot-jitter {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  25% {
+    transform: translateY(-3px) scale(1.02);
+  }
+  50% {
+    transform: translateY(2px) scale(0.99);
+  }
+  75% {
+    transform: translateY(-2px) scale(1.01);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.slot-reel {
+  animation: slot-jitter 140ms steps(2, end) infinite;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+@keyframes avatar-blink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  92%,
+  96% {
+    transform: scaleY(0.86) translateY(6%);
+  }
+}
+
+.avatar-blink {
+  transform-origin: center bottom;
+  animation: avatar-blink 4.6s ease-in-out infinite;
+}
+
+@keyframes new-note-pop {
+  0% {
+    transform: translateY(8px) rotate(-1deg);
+  }
+  60% {
+    transform: translateY(-2px) rotate(0.6deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.new-note-pop {
+  animation: new-note-pop 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .reveal {
     opacity: 1 !important;
@@ -796,7 +1010,15 @@ a:hover > .arrow-nudge {
 
   .sparkle,
   .bob,
-  .marquee-track {
+  .marquee-track,
+  .slot-reel,
+  .avatar-blink,
+  .new-note-pop {
     animation: none !important;
+  }
+
+  .pixel-door,
+  .knock-avatar {
+    transition: none !important;
   }
 }

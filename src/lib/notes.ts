@@ -5,6 +5,7 @@ import {
   getDocFromServer,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   Timestamp,
@@ -222,7 +223,6 @@ export function getSlapIntensityMeta(level: number): { label: string; color: str
 export interface CapsuleNote {
   id: string;
   inboxId: string;
-  authorUid: string;
   displayName: string;
   isAnonymous: boolean;
   accentColor: AccentColor;
@@ -242,7 +242,6 @@ export interface CapsuleNote {
 export interface CapsuleSecretDoc {
   noteId: string;
   inboxId?: string;
-  authorUid: string;
   body: string;
   /** Writer's answers to the reader's questions, sealed like the body. */
   answers: PromptAnswer[];
@@ -285,7 +284,6 @@ function mapCapsuleDoc(id: string, data: Record<string, unknown>): CapsuleNote {
   return {
     id,
     inboxId: String(data.inboxId ?? 'legacy'),
-    authorUid: String(data.authorUid ?? ''),
     displayName: isAnonymous ? 'Anonymous' : rawName || 'Anonymous',
     isAnonymous,
     accentColor,
@@ -382,6 +380,28 @@ export async function listCapsulesForInbox(inboxId: string): Promise<CapsuleNote
   }
 }
 
+/** Live list of envelopes for one inbox. New notes arrive without a refresh. */
+export function subscribeCapsulesForInbox(
+  inboxId: string,
+  onNotes: (notes: CapsuleNote[]) => void,
+  onError: (error: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, CAPSULES_COLLECTION),
+    where('inboxId', '==', inboxId),
+    limit(100)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => mapCapsuleDoc(d.id, d.data() as Record<string, unknown>));
+      items.sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
+      onNotes(items);
+    },
+    (error) => onError(error)
+  );
+}
+
 export async function getSecretByNoteId(noteId: string): Promise<CapsuleSecretDoc | null> {
   const path = `${SECRETS_COLLECTION}/${noteId}`;
   try {
@@ -390,7 +410,6 @@ export async function getSecretByNoteId(noteId: string): Promise<CapsuleSecretDo
     const data = snap.data() as Record<string, unknown>;
     return {
       noteId: String(data.noteId ?? noteId),
-      authorUid: String(data.authorUid ?? ''),
       body: String(data.body ?? ''),
       answers: sanitizePromptAnswers(data.answers),
       createdAt: toDateOrNull(data.createdAt),
@@ -432,8 +451,8 @@ export interface CreatedNoteReceipt {
 }
 
 export async function createNoteAtomic(input: NoteDraftInput): Promise<CreatedNoteReceipt> {
-  const user = auth.currentUser;
-  const authorUid = user ? user.uid : GUEST_AUTHOR_UID;
+  // Notes carry no sender account id. Signed-in readers write with the same private shape as
+  // signed-out guests, so the reader can never learn who sent a note from the document.
   const targetInboxId =
     input.inboxId && ID_REGEX.test(input.inboxId) ? input.inboxId : FALLBACK_INBOX_ID;
   await readInboxForWrite(targetInboxId);
@@ -451,7 +470,6 @@ export async function createNoteAtomic(input: NoteDraftInput): Promise<CreatedNo
 
   batch.set(capsuleRef, {
     inboxId: targetInboxId,
-    authorUid,
     displayName: clean.displayName,
     isAnonymous: clean.isAnonymous,
     accentColor: clean.accentColor,
@@ -470,7 +488,6 @@ export async function createNoteAtomic(input: NoteDraftInput): Promise<CreatedNo
   batch.set(secretRef, {
     noteId,
     inboxId: targetInboxId,
-    authorUid,
     body: clean.body,
     ...(answersJson ? { answers: answersJson } : {}),
     unlockAt: new Date(noteUnlockAtMs),

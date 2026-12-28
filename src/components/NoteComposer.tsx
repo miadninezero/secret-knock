@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  ArrowDown,
   BarChart3,
   MessageSquareText,
   Send,
   Shuffle,
   Sparkles,
+  Wand2,
   Zap,
 } from 'lucide-react';
 import {
@@ -17,7 +17,9 @@ import {
 } from '../lib/pixelAvatar';
 import type { CapsuleNote } from '../lib/notes';
 import { MAX_TEXT_ANSWER, type PromptAnswer, type PromptDef } from '../lib/prompts';
+import { playSound } from '../lib/sound';
 import { CelebrateSend, type SentReceiptData } from './CelebrateSend';
+import { KnockDoor } from './KnockDoor';
 import { PixelAvatarCanvas } from './PixelAvatarCanvas';
 
 const DRAFT_STORAGE_KEY = 'jan01_note_draft_simple_v1';
@@ -30,6 +32,16 @@ const CATEGORY_TABS = AVATAR_CATEGORIES.filter(
 );
 
 const DEFAULT_CATEGORY: PickerCategory = 'cute';
+
+const IDEA_STARTERS: ((name: string) => string)[] = [
+  (name) => `Hey ${name}, I still remember the time we laughed until we could not breathe. Do you?`,
+  (name) => `Dear ${name}, here is a small secret I have been keeping for a while.`,
+  (name) => `Hey ${name}, I have a question you have to answer honestly.`,
+  (name) => `To ${name}, from someone who definitely remembers that one time.`,
+  (name) => `Hey ${name}, you are the only person who would understand this.`,
+  (name) => `Dear ${name}, if you had to describe me in one word, what would it be?`,
+  (name) => `Hey ${name}, this reminded me of you today.`,
+];
 
 const ACCENT_BY_CATEGORY: Record<PickerCategory, AccentColor> = {
   female: 'pink',
@@ -107,7 +119,18 @@ export function NoteComposer({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<'body' | null>(null);
   const [celebration, setCelebration] = useState<SentReceiptData | null>(null);
+  const [knockOpen, setKnockOpen] = useState<boolean>(false);
+  const [spinning, setSpinning] = useState<boolean>(false);
   const sectionRef = useRef<HTMLElement | null>(null);
+  const slotTimerRef = useRef<number | null>(null);
+  const lastIdeaRef = useRef<number>(-1);
+
+  useEffect(
+    () => () => {
+      if (slotTimerRef.current !== null) window.clearInterval(slotTimerRef.current);
+    },
+    []
+  );
 
   // Every note in this build is instant. While editing an older timed note, the note's own
   // stored timer still decides whether it is open already.
@@ -191,7 +214,46 @@ export function NoteComposer({
   };
 
   const randomize = () => {
-    setPreset(randomPreset(category, preset.id));
+    if (spinning) return;
+    const pool = presetsIn(category);
+    const finalPreset = randomPreset(category, preset.id);
+    const reduce =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || pool.length < 2) {
+      setPreset(finalPreset);
+      playSound('roll');
+      return;
+    }
+    setSpinning(true);
+    let tick = 0;
+    const totalTicks = 9;
+    if (slotTimerRef.current !== null) window.clearInterval(slotTimerRef.current);
+    slotTimerRef.current = window.setInterval(() => {
+      tick += 1;
+      if (tick >= totalTicks) {
+        if (slotTimerRef.current !== null) window.clearInterval(slotTimerRef.current);
+        slotTimerRef.current = null;
+        setPreset(finalPreset);
+        setSpinning(false);
+        playSound('roll');
+        return;
+      }
+      const next = pool[(tick * 2 + Math.floor(Math.random() * pool.length)) % pool.length];
+      setPreset(next);
+    }, 70);
+  };
+
+  const giveIdea = () => {
+    let index = Math.floor(Math.random() * IDEA_STARTERS.length);
+    if (index === lastIdeaRef.current) index = (index + 1) % IDEA_STARTERS.length;
+    lastIdeaRef.current = index;
+    const name = recipientName.trim() || 'there';
+    setBody(IDEA_STARTERS[index](name).slice(0, MAX_BODY_LENGTH));
+    setErrorMsg(null);
+    setFieldError(null);
+    window.requestAnimationFrame(() => document.getElementById('note-body')?.focus());
   };
 
   const buildPromptAnswers = (): PromptAnswer[] =>
@@ -209,6 +271,12 @@ export function NoteComposer({
       onCancelEdit();
       return;
     }
+    if (slotTimerRef.current !== null) {
+      window.clearInterval(slotTimerRef.current);
+      slotTimerRef.current = null;
+    }
+    setSpinning(false);
+    setKnockOpen(false);
     setCelebration(null);
     setBody('');
     setAnswers({});
@@ -218,42 +286,7 @@ export function NoteComposer({
     setPreset(randomPreset(category, preset.id));
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setFieldError(null);
-    if (formLocked) {
-      setErrorMsg('This note is already open. Changes can’t be saved now.');
-      return;
-    }
-    const trimmedBody = body.trim();
-    if (trimmedBody.length === 0) {
-      setFieldError('body');
-      setErrorMsg('Write a message first. Even one line works.');
-      document.getElementById('note-body')?.focus();
-      return;
-    }
-    const missingRequired = prompts.filter(
-      (prompt) => prompt.required && (answers[prompt.id] ?? '').trim().length === 0
-    );
-    if (missingRequired.length > 0) {
-      setPromptErrors(true);
-      setErrorMsg(
-        missingRequired.length === 1
-          ? 'Answer the required question before sending.'
-          : 'Answer the required questions before sending.'
-      );
-      const first = missingRequired[0];
-      const anchor = document.getElementById(`prompt-${first.id}`);
-      anchor?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      const target =
-        first.kind === 'text'
-          ? (document.getElementById(`prompt-input-${first.id}`) as HTMLElement | null)
-          : (anchor?.querySelector('button') as HTMLElement | null);
-      target?.focus({ preventScroll: true });
-      return;
-    }
-
+  const sendNote = async () => {
     setSubmitting(true);
     try {
       const { createNoteAtomic, updateNoteAtomic } = await import('../lib/notes');
@@ -285,7 +318,7 @@ export function NoteComposer({
           };
       const payload = {
         ...base,
-        body: trimmedBody.slice(0, MAX_BODY_LENGTH),
+        body: body.trim().slice(0, MAX_BODY_LENGTH),
         answers: promptAnswers,
       };
 
@@ -323,7 +356,54 @@ export function NoteComposer({
     }
   };
 
-  const heading = celebration
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setFieldError(null);
+    if (formLocked) {
+      setErrorMsg('This note is already open. Changes can’t be saved now.');
+      return;
+    }
+    const trimmedBody = body.trim();
+    if (trimmedBody.length === 0) {
+      setFieldError('body');
+      setErrorMsg('Write a message first. Even one line works.');
+      document.getElementById('note-body')?.focus();
+      return;
+    }
+    const missingRequired = prompts.filter(
+      (prompt) => prompt.required && (answers[prompt.id] ?? '').trim().length === 0
+    );
+    if (missingRequired.length > 0) {
+      setPromptErrors(true);
+      setErrorMsg(
+        missingRequired.length === 1
+          ? 'Answer the required question before sending.'
+          : 'Answer the required questions before sending.'
+      );
+      const first = missingRequired[0];
+      const anchor = document.getElementById(`prompt-${first.id}`);
+      anchor?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const target =
+        first.kind === 'text'
+          ? (document.getElementById(`prompt-input-${first.id}`) as HTMLElement | null)
+          : (anchor?.querySelector('button') as HTMLElement | null);
+      target?.focus({ preventScroll: true });
+      return;
+    }
+    if (editing) {
+      void sendNote();
+      return;
+    }
+    setKnockOpen(true);
+  };
+
+  const sendThroughDoor = () => {
+    setKnockOpen(false);
+    void sendNote();
+  };
+
+  const heading = celebration && !disabledReason && targetLoaded
     ? 'Sent & live.'
     : editing
       ? 'Tweak your sent note.'
@@ -418,11 +498,7 @@ export function NoteComposer({
                 {disabledReason}
               </p>
               <div className="flex flex-wrap items-center gap-3 mt-5">
-                <a href="#dashboard" className="btn-primary btn-sm">
-                  <span>Open the reader inbox</span>
-                  <ArrowDown className="w-4 h-4 arrow-nudge" aria-hidden="true" />
-                </a>
-                <a href="#how" className="btn-secondary btn-sm">
+                <a href="#how" className="btn-primary btn-sm">
                   <span>See how it works</span>
                 </a>
               </div>
@@ -502,6 +578,19 @@ export function NoteComposer({
                   Write a message first. Even one line works.
                 </p>
               )}
+              {!editing && body.trim().length === 0 && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={giveIdea}
+                    disabled={submitting}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A0A0A] underline underline-offset-2 hover:text-[#0A0A0A]/70 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Give me an idea</span>
+                  </button>
+                </div>
+              )}
               <div className="pixel-progress" aria-hidden="true">
                 <span
                   style={{
@@ -520,14 +609,15 @@ export function NoteComposer({
               >
                 <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                   <div
-                    key={`${preset.id}-${preset.grid}`}
-                    className="pop-in w-[104px] h-[104px] shrink-0 border-2 border-[#0A0A0A]"
+                    key={spinning ? 'slot-reel' : `${preset.id}-${preset.grid}`}
+                    className={`${spinning ? 'slot-reel' : 'pop-in'} w-[104px] h-[104px] shrink-0 border-2 border-[#0A0A0A]`}
+                    aria-busy={spinning}
                   >
                     <PixelAvatarCanvas
                       grid={preset.grid}
                       bg={preset.bg}
                       label={`${preset.label} avatar`}
-                      className="w-full h-full block"
+                      className="w-full h-full block avatar-blink"
                     />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -572,13 +662,24 @@ export function NoteComposer({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5 border-t border-[#0A0A0A]/20 pt-3">
-                  <button type="button" onClick={randomize} className="btn-primary btn-sm">
-                    <Shuffle className="w-4 h-4" aria-hidden="true" />
-                    <span>Randomize</span>
+                  <button
+                    type="button"
+                    onClick={randomize}
+                    disabled={spinning}
+                    className="btn-primary btn-sm"
+                  >
+                    <Shuffle className={`w-4 h-4 ${spinning ? 'animate-spin' : ''}`} aria-hidden="true" />
+                    <span>{spinning ? 'Rolling…' : 'Randomize'}</span>
                   </button>
                   <span className="text-xs text-[#0A0A0A]/60" aria-live="polite">
-                    {categoryLabel} ·{' '}
-                    <strong className="font-semibold text-[#0A0A0A]">{preset.label}</strong>
+                    {spinning ? (
+                      'Rolling a new look…'
+                    ) : (
+                      <>
+                        {categoryLabel} ·{' '}
+                        <strong className="font-semibold text-[#0A0A0A]">{preset.label}</strong>
+                      </>
+                    )}
                   </span>
                 </div>
               </section>
@@ -737,6 +838,18 @@ export function NoteComposer({
           </form>
         )}
       </div>
+
+      {knockOpen && !editing && !celebration && (
+        <KnockDoor
+          recipientName={recipientName}
+          avatarGrid={preset.grid}
+          avatarBg={preset.bg}
+          sending={submitting}
+          onSend={sendThroughDoor}
+          onSkip={sendThroughDoor}
+          onClose={() => setKnockOpen(false)}
+        />
+      )}
     </section>
   );
 }

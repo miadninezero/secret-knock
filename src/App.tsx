@@ -10,6 +10,7 @@ import { AvatarMarquee } from './components/AvatarMarquee';
 import { HomeLanding } from './components/HomeLanding';
 import { HowItWorks } from './components/HowItWorks';
 import { NoteComposer, type EditingNoteState } from './components/NoteComposer';
+import { SoundToggle } from './components/SoundToggle';
 
 type Backend = typeof import('./lib/backend');
 
@@ -393,7 +394,9 @@ export function App() {
     ? null
     : !writerInbox
       ? 'This link is not active yet. Ask the reader for a fresh invite link.'
-      : null;
+      : writerInbox.paused
+        ? `This link is paused right now. Check back soon.`
+        : null;
 
   const dashboardElement = (
     <Suspense fallback={<DashboardSkeleton />}>
@@ -448,7 +451,8 @@ export function App() {
             </nav>
           )}
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <SoundToggle />
             {restoringKey ? (
               <span className="text-xs font-semibold text-[#0A0A0A]/70 whitespace-nowrap">
                 Restoring key…

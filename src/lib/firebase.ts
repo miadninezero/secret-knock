@@ -1,4 +1,5 @@
 import { initializeApp, getApp, getApps } from 'firebase/app';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import {
   connectFirestoreEmulator,
@@ -8,6 +9,27 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+
+// App Check: when a reCAPTCHA v3 site key is provided at build time, attach tokens to Auth and
+// Firestore requests. Register the web app under App Check in the Firebase console, then build
+// with VITE_FIREBASE_APPCHECK_SITE_KEY=<site key>. Without the key the site still works, so
+// enforcement should only be switched on after a verified deploy that includes the key.
+const appCheckSiteKey = String(import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY ?? '').trim();
+if (
+  appCheckSiteKey &&
+  !String(import.meta.env.VITE_DEMO_FIRESTORE_HOST ?? '').trim() &&
+  !String(import.meta.env.VITE_DEMO_AUTH_URL ?? '').trim() &&
+  !(import.meta.env.DEV && import.meta.env.VITE_USE_EMULATOR === '1')
+) {
+  try {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(appCheckSiteKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } catch (error) {
+    console.warn('App Check could not start:', error);
+  }
+}
 
 // Optional public demo backend: build with VITE_DEMO_FIRESTORE_HOST and VITE_DEMO_AUTH_URL
 // pointing at an emulator suite exposed through a tunnel. A normal build ignores these.

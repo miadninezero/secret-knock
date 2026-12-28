@@ -92,7 +92,8 @@ service cloud.firestore {
       let unlock = inbox.data.keys().hasAny(['unlockAt']) ? inbox.data.unlockAt : defaultUnlock();
       let mode = inbox.data.keys().hasAny(['anonymityMode']) ? inbox.data.anonymityMode : 'choice';
       let timerMode = inbox.data.keys().hasAny(['timerMode']) ? inbox.data.timerMode : 'inbox';
-      return {'unlockAt': unlock, 'mode': mode, 'timerMode': timerMode};
+      let paused = inbox.data.keys().hasAny(['paused']) ? inbox.data.paused : false;
+      return {'unlockAt': unlock, 'mode': mode, 'timerMode': timerMode, 'paused': paused};
     }
 
     function inboxExists(inboxId) {
@@ -111,6 +112,8 @@ service cloud.firestore {
     // timer, never more than a year later, and the inbox must still be sealed.
     function timerAllowed(data, props) {
       return (
+        props.paused == false
+        && (
         (props.timerMode == 'instant' && data.unlockAt <= request.time)
         || (
           props.unlockAt > request.time
@@ -123,6 +126,7 @@ service cloud.firestore {
               && data.unlockAt <= props.unlockAt + duration.value(365, 'd')
             )
           )
+        )
         )
       );
     }
@@ -155,11 +159,6 @@ service cloud.firestore {
         && anonymityAllowed(data, props.mode);
     }
 
-    function canCreateForAuthor(authorUid) {
-      return (!isSignedIn() && authorUid == 'guest')
-        || (isSignedIn() && authorUid == uid() && authorUid != 'guest');
-    }
-
     function ownsData(data) {
       return isSignedIn() && data.inboxId == uid();
     }
@@ -184,6 +183,7 @@ service cloud.firestore {
           'anonymityMode',
           'timerMode',
           'prompts',
+          'paused',
           'createdAt',
           'updatedAt'
         ])
@@ -200,6 +200,7 @@ service cloud.firestore {
         && isValidAnonymityMode(data.anonymityMode)
         && (!('timerMode' in data) || (data.timerMode is string && data.timerMode in ['inbox', 'writer', 'instant']))
         && (!('prompts' in data) || (data.prompts is string && data.prompts.size() <= 6000))
+        && (!('paused' in data) || data.paused is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -207,7 +208,6 @@ service cloud.firestore {
     function isValidCapsule(data) {
       return data.keys().hasAll([
           'inboxId',
-          'authorUid',
           'displayName',
           'isAnonymous',
           'accentColor',
@@ -220,7 +220,6 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'inboxId',
-          'authorUid',
           'displayName',
           'isAnonymous',
           'accentColor',
@@ -236,10 +235,6 @@ service cloud.firestore {
           'updatedAt'
         ])
         && isValidId(data.inboxId)
-        && data.authorUid is string
-        && data.authorUid.size() >= 1
-        && data.authorUid.size() <= 128
-        && data.authorUid.matches('^[a-zA-Z0-9_\\-]+$')
         && data.isAnonymous is bool
         && data.displayName is string
         && data.displayName.size() >= 1
@@ -266,7 +261,6 @@ service cloud.firestore {
       return data.keys().hasAll([
           'noteId',
           'inboxId',
-          'authorUid',
           'body',
           'unlockAt',
           'createdAt',
@@ -275,7 +269,6 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'noteId',
           'inboxId',
-          'authorUid',
           'body',
           'answers',
           'unlockAt',
@@ -288,10 +281,6 @@ service cloud.firestore {
         && data.noteId.size() <= 128
         && data.noteId.matches('^[a-zA-Z0-9_\\-]+$')
         && isValidId(data.inboxId)
-        && data.authorUid is string
-        && data.authorUid.size() >= 1
-        && data.authorUid.size() <= 128
-        && data.authorUid.matches('^[a-zA-Z0-9_\\-]+$')
         && data.body is string
         && data.body.size() >= 1
         && data.body.size() <= 2000
@@ -336,6 +325,7 @@ service cloud.firestore {
           'anonymityMode',
           'timerMode',
           'prompts',
+          'paused',
           'updatedAt'
         ]);
 
@@ -366,118 +356,62 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------ capsules
-    // Envelope metadata only (avatar, name, relation, ratings, frozen timer). No body.
+    // Envelope metadata only (avatar, name, relation, ratings, frozen timer). No body and no
+    // sender account id, so an anonymous note cannot be tied back to a reader's account.
     match /capsules/{noteId} {
       allow get: if isSignedIn()
         && isValidId(noteId)
-        && (
-          ownsData(existing())
-          || (uid() != 'guest' && existing().authorUid == uid())
-        );
+        && ownsData(existing());
 
       allow list: if isSignedIn()
-        && (
-          resource.data.inboxId == uid()
-          || (uid() != 'guest' && resource.data.authorUid == uid())
-        );
+        && resource.data.inboxId == uid();
 
       allow create: if isValidId(noteId)
         && isValidCapsule(incoming())
-        && canCreateForAuthor(incoming().authorUid)
         && inboxExists(incoming().inboxId)
         && noteMatchesInbox(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/capsuleSecrets/$(noteId))
         && getAfter(/databases/$(database)/documents/capsuleSecrets/$(noteId)).data.noteId == noteId
-        && getAfter(/databases/$(database)/documents/capsuleSecrets/$(noteId)).data.authorUid == incoming().authorUid
         && getAfter(/databases/$(database)/documents/capsuleSecrets/$(noteId)).data.inboxId == incoming().inboxId
         && getAfter(/databases/$(database)/documents/capsuleSecrets/$(noteId)).data.unlockAt == incoming().unlockAt;
 
-      // Writers who are signed in may fix their own note until it opens. The frozen
-      // timer, inbox and author can never change.
-      allow update: if isSignedIn()
-        && isValidId(noteId)
-        && isValidCapsule(incoming())
-        && existing().authorUid != 'guest'
-        && existing().authorUid == uid()
-        && incoming().authorUid == existing().authorUid
-        && incoming().inboxId == existing().inboxId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && editMatchesInbox(incoming(), existing())
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'displayName',
-          'isAnonymous',
-          'accentColor',
-          'avatarGrid',
-          'avatarBg',
-          'charCount',
-          'slapCount',
-          'slapIntensity',
-          'iqEstimate',
-          'relationship',
-          'updatedAt'
-        ]);
+      // Sent notes cannot be edited: there is no author id to prove who wrote one.
+      allow update: if false;
 
       allow delete: if isSignedIn()
         && isValidId(noteId)
-        && (
-          ownsData(existing())
-          || (uid() != 'guest' && existing().authorUid == uid())
-        )
+        && ownsData(existing())
         && !existsAfter(/databases/$(database)/documents/capsuleSecrets/$(noteId));
     }
 
     // ------------------------------------------------------------ message bodies
-    // THE TIME LOCK. A body can only be read once the server clock has reached the
-    // timer frozen into that note — the inbox owner included. Even the reader's own
-    // key cannot open it early, and the collection cannot be listed at all.
+    // The body can only be read by the inbox owner once the note is open; there is no
+    // author branch, so signing in to your own inbox never reveals who sent a note.
     match /capsuleSecrets/{noteId} {
       allow get: if isValidId(noteId)
         && isSignedIn()
-        && (
-          (uid() != 'guest' && existing().authorUid == uid())
-          || (existing().inboxId == uid() && isNoteOpen(existing()))
-        );
+        && existing().inboxId == uid()
+        && isNoteOpen(existing());
 
       allow list: if false;
 
       allow create: if isValidId(noteId)
         && isValidCapsuleSecret(incoming(), noteId)
-        && canCreateForAuthor(incoming().authorUid)
         && inboxExists(incoming().inboxId)
         && timerMatchesInbox(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/capsules/$(noteId))
-        && getAfter(/databases/$(database)/documents/capsules/$(noteId)).data.authorUid == incoming().authorUid
         && getAfter(/databases/$(database)/documents/capsules/$(noteId)).data.inboxId == incoming().inboxId
         && getAfter(/databases/$(database)/documents/capsules/$(noteId)).data.unlockAt == incoming().unlockAt;
 
-      allow update: if isSignedIn()
-        && isValidId(noteId)
-        && isValidCapsuleSecret(incoming(), noteId)
-        && existing().authorUid != 'guest'
-        && existing().authorUid == uid()
-        && incoming().authorUid == existing().authorUid
-        && incoming().inboxId == existing().inboxId
-        && incoming().noteId == existing().noteId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && editMatchesTimer(incoming(), existing())
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'body',
-          'answers',
-          'updatedAt'
-        ]);
+      allow update: if false;
 
       allow delete: if isSignedIn()
         && isValidId(noteId)
-        && (
-          ownsData(existing())
-          || (uid() != 'guest' && existing().authorUid == uid())
-        )
+        && ownsData(existing())
         && !existsAfter(/databases/$(database)/documents/capsules/$(noteId));
     }
   }
