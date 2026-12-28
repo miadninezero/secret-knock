@@ -13,7 +13,7 @@ import { formatDateOnly } from './sealTime';
  * Story export for the reader inbox.
  *
  * Renders a single note as a 1080×1920 PNG (Instagram / WhatsApp / TikTok story canvas):
- * avatar, recipient, message and any question answers, framed in the same pixel-zine style
+ * avatar, sender, recipient, message and any question answers, framed in the same pixel-zine style
  * as the site. Long messages shrink automatically and fall back to an ellipsis, so the
  * image always stays inside the story safe area.
  */
@@ -465,24 +465,35 @@ export function renderStoryCanvas(options: StoryImageOptions): HTMLCanvasElement
   ctx.lineWidth = 5;
   ctx.strokeRect(avatarX, avatarY, AVATAR_SIZE_PX, AVATAR_SIZE_PX);
 
-  // Sender block
+  // Sender and recipient block. The avatar belongs to the sender, so "FROM Anonymous"
+  // sits next to it; the reader's name goes in a separate TO chip underneath so it is
+  // never mistaken for the anonymous writer's name.
   const metaX = avatarX + AVATAR_SIZE_PX + 32;
   const metaW = CARD_X + CARD_W - PAD - metaX;
   const senderLabel = options.note.isAnonymous ? 'Anonymous' : options.note.displayName;
 
   ctx.fillStyle = 'rgba(10,10,10,0.6)';
   ctx.font = `700 25px ${FONT_STACK}`;
-  ctx.fillText('A NOTE FOR', metaX, avatarY + 28);
+  ctx.fillText('FROM', metaX, avatarY + 28);
 
-  const recipientSize = fitFontSize(ctx, recipient, metaW, 62, 34, 700);
+  const senderSize = fitFontSize(ctx, senderLabel, metaW, 62, 34, 700);
   ctx.fillStyle = '#0A0A0A';
-  ctx.font = `700 ${recipientSize}px ${FONT_STACK}`;
-  ctx.fillText(recipient, metaX, avatarY + 28 + recipientSize + 14, metaW);
+  ctx.font = `700 ${senderSize}px ${FONT_STACK}`;
+  ctx.fillText(senderLabel, metaX, avatarY + 28 + senderSize + 14, metaW);
 
-  const senderSize = fitFontSize(ctx, senderLabel, metaW, 33, 22, 600);
-  ctx.font = `600 ${senderSize}px ${FONT_STACK}`;
-  ctx.fillStyle = 'rgba(10,10,10,0.78)';
-  ctx.fillText(senderLabel, metaX, avatarY + AVATAR_SIZE_PX - 6, metaW);
+  const toText = `TO  ${recipient}`;
+  const toSize = fitFontSize(ctx, toText, metaW - 36, 30, 20, 700);
+  ctx.font = `700 ${toSize}px ${FONT_STACK}`;
+  const chipW = Math.min(metaW, Math.ceil(ctx.measureText(toText).width) + 36);
+  const chipH = 48;
+  const chipY = avatarY + AVATAR_SIZE_PX - chipH - 8;
+  ctx.fillStyle = accent.bg;
+  ctx.fillRect(metaX, chipY, chipW, chipH);
+  ctx.strokeStyle = '#0A0A0A';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(metaX, chipY, chipW, chipH);
+  ctx.fillStyle = accent.fg;
+  ctx.fillText(toText, metaX + 18, chipY + chipH / 2 + toSize * 0.35, chipW - 36);
 
   // Divider
   ctx.strokeStyle = '#0A0A0A';
